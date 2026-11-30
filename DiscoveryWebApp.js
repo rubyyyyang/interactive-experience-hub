@@ -126,6 +126,7 @@ function getDiscoveryBootstrap() {
   const isEditor = isEditor_(me);
 
   const sh = getMasterSheet_();
+  consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey = "bootstrap:" + versionKey;
 
@@ -254,6 +255,7 @@ function listDiscoveryPage_(params) {
     };
   }
 
+  consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey =
     "list:" +
@@ -713,6 +715,7 @@ function intersectCandidateIds_(baseIds, nextIds) {
 
 function getDiscoveryFilterOptions_(bundleOpt) {
   const sh = getMasterSheet_();
+  consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey = "filterOptions:" + versionKey;
   const cached = getScriptCacheJson_(cacheKey);
@@ -1001,14 +1004,7 @@ function getDiscoveryIndexBundle_() {
   }
 
   const versionKey = getDiscoverySheetVersion_(sh);
-  try {
-    var cache = CacheService.getScriptCache();
-    if (cache.get("DISCOVERY_DIRTY")) {
-      cache.remove("DISCOVERY_DIRTY");
-      DISCOVERY_RUNTIME_MEMO.versionKey = "";
-      DISCOVERY_RUNTIME_MEMO.bundle = null;
-    }
-  } catch (err) {}
+  consumeDiscoveryDirty_();
 
   // Check runtime memo first (execution-scoped cache)
   if (DISCOVERY_RUNTIME_MEMO.versionKey === versionKey && DISCOVERY_RUNTIME_MEMO.bundle) {
@@ -1166,6 +1162,23 @@ function bumpDiscoveryDataVersion_() {
     "DISCOVERY_DATA_VERSION",
     String(Date.now())
   );
+}
+
+/**
+ * Consume DISCOVERY_DIRTY flag and clear runtime memo
+ * Call this before any cache lookup (bootstrap, list, filterOptions, index)
+ */
+function consumeDiscoveryDirty_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get("DISCOVERY_DIRTY")) {
+      cache.remove("DISCOVERY_DIRTY");
+      DISCOVERY_RUNTIME_MEMO.versionKey = "";
+      DISCOVERY_RUNTIME_MEMO.bundle = null;
+    }
+  } catch (err) {
+    // Suppress errors - cache access failures don't break Discovery
+  }
 }
 
 function forceInvalidateDiscoveryCache() {
@@ -1939,13 +1952,15 @@ function readCompactIndexCache_(versionKey) {
     const manifest = JSON.parse(manifestRaw);
     if (!manifest || manifest.schema !== COMPACT_CACHE_MANIFEST_SCHEMA) return null;
     if (manifest.v !== versionKey) return null;
+    if (!manifest.gen) return null; // Generation ID required
     if (!manifest.chunks || manifest.chunks < 1) return null;
 
-    // Read all chunks with missing chunk detection
+    // Read all generation-specific chunks with missing chunk detection
     const chunks = [];
     const missingChunks = [];
     for (var i = 0; i < manifest.chunks; i++) {
-      const chunkKey = "idx_chunk:" + versionKey + "_" + i;
+      // Use generation-specific chunk key to prevent concurrent write mixing
+      const chunkKey = "idx_chunk:" + manifest.gen + "_" + i;
       const chunk = cache.get(chunkKey);
       if (!chunk) {
         missingChunks.push(i);
@@ -1978,9 +1993,18 @@ function readCompactIndexCache_(versionKey) {
     // Reconstruct full bundle
     const bundle = reconstructBundle_(compact);
 
-    // Validate reconstruction
+    // Validate reconstruction - check that all sortedRecordIds exist in recordMap
     if (!bundle.index || bundle.index.length !== bundle.sortedRecordIds.length) {
       return null;
+    }
+
+    // Validate that all referenced records exist and are valid
+    for (var i = 0; i < bundle.sortedRecordIds.length; i++) {
+      const recordId = bundle.sortedRecordIds[i];
+      const record = bundle.recordMap[recordId];
+      if (!record || !record.recordId) {
+        return null; // Invalid or missing record
+      }
     }
 
     return bundle;
@@ -2006,6 +2030,9 @@ function writeCompactIndexCache_(versionKey, bundle) {
       return; // Skip write - data changed during build
     }
 
+    // Generate unique generation ID to prevent concurrent write mixing
+    const generationId = versionKey + ":" + Date.now();
+
     // Compact bundle (remove index array)
     const compact = compactBundle_(bundle);
 
@@ -2018,18 +2045,21 @@ function writeCompactIndexCache_(versionKey, bundle) {
     const payloadBytes = Utilities.newBlob(compressedPayload, 'text/plain', 'UTF-8').getBytes().length;
     const chunksNeeded = Math.ceil(payloadBytes / COMPACT_CACHE_CHUNK_SIZE);
 
-    // Write all chunks BEFORE publishing manifest
+    // Write all generation-specific chunks BEFORE publishing manifest
     for (var i = 0; i < chunksNeeded; i++) {
       const start = i * COMPACT_CACHE_CHUNK_SIZE;
       const end = Math.min(start + COMPACT_CACHE_CHUNK_SIZE, compressedPayload.length);
       const chunk = compressedPayload.substring(start, end);
-      const chunkKey = "idx_chunk:" + versionKey + "_" + i;
+      // Use generation-specific chunk key to prevent concurrent write mixing
+      const chunkKey = "idx_chunk:" + generationId + "_" + i;
       cache.put(chunkKey, chunk, COMPACT_CACHE_TTL_SECONDS);
     }
 
     // Publish manifest AFTER all chunks written (atomic publication)
+    // Manifest references generation-specific chunks
     const manifest = {
       v: versionKey,
+      gen: generationId, // Generation ID for chunk lookup
       chunks: chunksNeeded,
       ts: Date.now(),
       schema: COMPACT_CACHE_MANIFEST_SCHEMA
