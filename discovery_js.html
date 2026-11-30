@@ -2234,7 +2234,7 @@ function renderDrawerLink(label, url, actionLabel, recordId){
         </div>
       </div>
       ${actionLabel === "Edit in Arcade"
-        ? `<button class="${btnClass}" data-tooltip="Copies link — paste in browser to edit" onclick="event.stopPropagation(); copyText('${escapeAttr(url)}')" style="text-decoration:none; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;">${escapeHtml(actionLabel)} <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 013.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg></button>`
+        ? `<button class="${btnClass}" data-tooltip="Copies the edit link. Paste it into your browser to edit." onclick="event.stopPropagation(); copyText('${escapeAttr(url)}')" style="text-decoration:none; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;">${escapeHtml(actionLabel)} <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 013.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg></button>`
         : `<a class="${btnClass}" href="${escapeAttr(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation();${trackClick}" style="text-decoration:none; white-space:nowrap;">${escapeHtml(actionLabel || "Open")}</a>`
       }
     </div>
@@ -2780,29 +2780,50 @@ function renderDrawerLink(label, url, actionLabel, recordId){
       function renderDrawerContent(rec) {
         document.getElementById("drawerTitle").innerText = rec.title || "Details";
 
-        // Render Experience Type icon and label in drawerMeta
+        // Render Experience Type, Duration, and Featured in compact metadata row
         const experienceTypeIcon = getExperienceTypeIcon(rec);
         const experienceTypeLabel = rec.format || 'Unknown Type';
-        const experienceTypeMeta = `
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
+
+        const metaItems = [];
+
+        // Experience Type (always present)
+        metaItems.push(`
+          <div style="display:flex;align-items:center;gap:6px;">
             ${experienceTypeIcon}
-            <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted);">${escapeHtml(experienceTypeLabel)}</span>
+            <span style="font-size:12px;font-weight:500;color:var(--text);">${escapeHtml(experienceTypeLabel)}</span>
           </div>
-        `;
+        `);
 
-        const otherMeta = [];
-        if (rec.discoverStatus === "Featured" || rec.discoverStatus === "Featured + Latest") {
-          otherMeta.push(`<span class="badge featured">Featured</span>`);
-        }
+        // Duration with clock icon (if present)
         if (rec.duration) {
-          otherMeta.push(`<span class="badge duration">${escapeHtml(rec.duration)} min</span>`);
-        }
-        const normalizedProduct = normalizeProductDisplay(rec.product);
-        if (normalizedProduct) {
-          otherMeta.push(renderProductBadge(normalizedProduct));
+          metaItems.push(`
+            <div style="display:flex;align-items:center;gap:4px;color:var(--muted);">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="8" cy="8" r="6"/>
+                <path d="M8 4v4l3 2"/>
+              </svg>
+              <span style="font-size:12px;">${escapeHtml(rec.duration)} min</span>
+            </div>
+          `);
         }
 
-        document.getElementById("drawerMeta").innerHTML = experienceTypeMeta + otherMeta.join("");
+        // Featured badge (if applicable)
+        if (rec.discoverStatus === "Featured" || rec.discoverStatus === "Featured + Latest") {
+          metaItems.push(`<span class="badge featured">Featured</span>`);
+        }
+
+        // Product on separate line
+        const normalizedProduct = normalizeProductDisplay(rec.product);
+        const productLine = normalizedProduct
+          ? `<div style="margin-top:8px;font-size:13px;font-weight:500;color:var(--text);line-height:1.4;">${escapeHtml(normalizedProduct)}</div>`
+          : '';
+
+        document.getElementById("drawerMeta").innerHTML = `
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+            ${metaItems.join('')}
+          </div>
+          ${productLine}
+        `;
 
         const primaryUrl = getPrimaryLink(rec);
         const isSaved = SAVED_ARCADES.has(rec.recordId);
@@ -2815,39 +2836,38 @@ function renderDrawerLink(label, url, actionLabel, recordId){
             ${primaryUrl ? `<a class="btn launch drawerPrimaryLaunch" href="${escapeAttr(primaryUrl)}" target="_blank" rel="noopener" onclick="trackIndividualArcade('launch_demo', '${escapeAttr(rec.recordId)}');" style="text-decoration:none;">${getLaunchButtonLabel(rec)}</a>` : ''}
           </div>
 
-          <div class="drawerSection" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button class="btn small muted drawerSaveBtn" data-record-id="${escapeAttr(rec.recordId)}" onclick="toggleSavedArcade('${escapeAttr(rec.recordId)}'); syncCardBookmarkIcons_();" style="display:inline-flex;align-items:center;gap:6px;" title="${isSaved ? 'Saved' : 'Save Demo'}">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2z"/></svg>
-              <span>${isSaved ? 'Saved' : 'Save'}</span>
-            </button>
-            ${primaryUrl ? `<button class="btn small muted" onclick="copyText('${escapeAttr(primaryUrl)}');" style="display:inline-flex;align-items:center;gap:6px;">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 0113.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
-              <span>Copy Link</span>
-            </button>` : ''}
-            <button class="btn small muted drawerAddToSelectionBtn${isSelected ? ' selected' : ''}" data-record-id="${escapeAttr(rec.recordId)}" onclick="addToSelectionFromDrawer('${escapeAttr(rec.recordId)}');" style="display:inline-flex;align-items:center;gap:6px;" aria-pressed="${isSelected ? 'true' : 'false'}">
-              ${isSelected ? `
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-                <span>Selected</span>
-              ` : `
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"/>
-                  <line x1="5" y1="12" x2="19" y2="12"/>
-                </svg>
-                <span>Add to selection</span>
-              `}
-            </button>
-          </div>
-
-          ${showEditAction ? `
-            <div class="drawerSection" style="padding-top:4px;">
-              <button class="btn small muted" onclick="copyText('${escapeAttr(editLink)}');" style="display:inline-flex;align-items:center;gap:6px;" title="Copy editable Arcade link to clipboard">
+          <div class="drawerSection drawerActionsRow">
+            <div class="drawerActionsLeft">
+              <button class="btn small muted drawerSaveBtn" data-record-id="${escapeAttr(rec.recordId)}" onclick="toggleSavedArcade('${escapeAttr(rec.recordId)}'); syncCardBookmarkIcons_();" style="display:inline-flex;align-items:center;gap:6px;" title="${isSaved ? 'Saved' : 'Save Demo'}">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2z"/></svg>
+                <span>${isSaved ? 'Saved' : 'Save'}</span>
+              </button>
+              ${primaryUrl ? `<button class="btn small muted" onclick="copyText('${escapeAttr(primaryUrl)}');" style="display:inline-flex;align-items:center;gap:6px;">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 0113.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
+                <span>Copy Link</span>
+              </button>` : ''}
+              <button class="btn small muted drawerAddToSelectionBtn${isSelected ? ' selected' : ''}" data-record-id="${escapeAttr(rec.recordId)}" onclick="addToSelectionFromDrawer('${escapeAttr(rec.recordId)}');" style="display:inline-flex;align-items:center;gap:6px;" aria-pressed="${isSelected ? 'true' : 'false'}">
+                ${isSelected ? `
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  <span>Selected</span>
+                ` : `
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  <span>Add to selection</span>
+                `}
+              </button>
+            </div>
+            ${showEditAction ? `
+              <button class="btn small muted drawerEditArcadeBtn" data-tooltip="Copies the edit link. Paste it into your browser to edit." onclick="copyText('${escapeAttr(editLink)}');" style="display:inline-flex;align-items:center;gap:6px;">
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 0113.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
                 <span>Edit in Arcade</span>
               </button>
-            </div>
-          ` : ''}
+            ` : ''}
+          </div>
 
           <div class="drawerSection" style="border-top:1px solid var(--border);padding-top:16px;margin-top:8px;">
             <div class="drawerKicker">About this experience</div>
@@ -2910,26 +2930,55 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           })()}
 
           ${(() => {
-            const launchLink = getLaunchLink(rec);
             const validEditLink = hasEditableSource(rec) ? getEditLink(rec) : '';
             const showCreationLink = !!(validEditLink && isValidArcadeEditLink(validEditLink));
-            const hasAdditionalLinks = (isYouTubeItem(rec) || isVideoDemo(rec))
-              ? !!rec.productionLink
-              : !!(launchLink || rec.productionLink || showCreationLink);
 
-            return hasAdditionalLinks ? `
-              <div class="drawerSection">
-                <div class="drawerKicker">Additional Links</div>
-                ${(isYouTubeItem(rec) || isVideoDemo(rec))
-                  ? (rec.productionLink ? renderDrawerLink("Video Demo", rec.productionLink, "Watch Video", rec.recordId) : '')
-                    + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published video demo.</p>' : '')
-                  : (launchLink ? renderDrawerLink("Demo Page", launchLink, "Launch Demo", rec.recordId) : '')
-                    + (rec.productionLink ? renderDrawerLink("Production Link", rec.productionLink) : '')
-                    + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published version of this demo, embedded on the demo page.</p>' : '')
-                    + (showCreationLink ? renderDrawerLink("Creation Link", validEditLink, "Edit in Arcade") : '')
-                    + (showCreationLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The editable source in Arcade. Changes here will not appear on the live demo page automatically. To publish updates, submit a new version through the creator intake form or contact the team at interactive-experiences@redhat.com.</p>' : '')
-                }
-              </div>
+            // Compare URLs without campaign tracking to avoid showing duplicate destinations
+            const primaryUrlBase = primaryUrl ? primaryUrl.split('?')[0] : '';
+            const productionUrlBase = rec.productionLink ? rec.productionLink.split('?')[0] : '';
+            const isProductionDistinct = productionUrlBase && productionUrlBase !== primaryUrlBase;
+
+            const sourceLinks = [];
+
+            // Production Link (if distinct from primary)
+            if (isProductionDistinct) {
+              sourceLinks.push(`
+                <div class="drawerSourceLink">
+                  <div class="drawerSourceLinkLabel">Published asset</div>
+                  <a href="${escapeAttr(rec.productionLink)}" target="_blank" rel="noopener" class="drawerSourceLinkUrl">${escapeHtml(prettyUrl(rec.productionLink))}</a>
+                </div>
+              `);
+            }
+
+            // Editable Source (if valid Arcade source)
+            if (showCreationLink) {
+              sourceLinks.push(`
+                <div class="drawerSourceLink">
+                  <div class="drawerSourceLinkLabel">Editable source</div>
+                  <a href="#" onclick="event.preventDefault(); copyText('${escapeAttr(validEditLink)}');" class="drawerSourceLinkUrl" data-tooltip="Copies the edit link. Paste it into your browser to edit.">${escapeHtml(prettyUrl(validEditLink))}</a>
+                </div>
+              `);
+            }
+
+            const publishingNote = showCreationLink ? `
+              <p style="font-size:12px;color:var(--text-muted);margin-top:12px;line-height:1.5;">
+                Changes to the editable source will not appear on the live demo page automatically. To publish updates, submit a new version through the creator intake form or contact the team at interactive-experiences@redhat.com.
+              </p>
+            ` : '';
+
+            return sourceLinks.length > 0 ? `
+              <details class="drawerSection">
+                <summary>
+                  <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                  </svg>
+                  <span class="drawerKicker">Source & publishing</span>
+                </summary>
+                <div style="margin-top:12px;">
+                  ${sourceLinks.join('')}
+                  ${publishingNote}
+                </div>
+              </details>
             ` : '';
           })()}
 

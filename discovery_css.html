@@ -862,22 +862,41 @@
       [data-tooltip]{
         position:relative;
       }
-      [data-tooltip]:hover::after{
+      [data-tooltip]:hover::after,
+      [data-tooltip]:focus::after{
         content:attr(data-tooltip);
-        position:absolute;
-        top:calc(100% + 6px);
-        left:50%;
-        transform:translateX(-50%);
+        position:fixed;
+        bottom:auto;
+        left:auto;
+        right:24px;
+        top:auto;
+        transform:translateY(-100%) translateY(-12px);
         background:#1a1a1a;
         color:#fff;
         border:1px solid #333;
         padding:6px 10px;
         border-radius:6px;
         font-size:12px;
-        white-space:nowrap;
-        z-index:9999;
+        white-space:normal;
+        max-width:220px;
+        z-index:10000;
         pointer-events:none;
         box-shadow:0 2px 8px rgba(0,0,0,0.15);
+        line-height:1.4;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) [data-tooltip]:hover::after,
+        :root:not([data-theme="light"]) [data-tooltip]:focus::after {
+          background:#2d2d2d;
+          border-color:#444;
+        }
+      }
+
+      [data-theme="dark"] [data-tooltip]:hover::after,
+      [data-theme="dark"] [data-tooltip]:focus::after {
+        background:#2d2d2d;
+        border-color:#444;
       }
 
       .btn.icon-only{
@@ -1599,6 +1618,62 @@
         word-break:break-all;
         font-size:12px;
         line-height:1.45;
+      }
+
+      .drawerActionsRow{
+        display:flex;
+        gap:8px;
+        align-items:flex-start;
+        flex-wrap:wrap;
+      }
+
+      .drawerActionsLeft{
+        display:flex;
+        gap:8px;
+        align-items:center;
+        flex-wrap:wrap;
+        flex:1;
+        min-width:0;
+      }
+
+      .drawerEditArcadeBtn{
+        margin-left:auto;
+      }
+
+      @media (max-width: 520px) {
+        .drawerEditArcadeBtn{
+          margin-left:0;
+        }
+      }
+
+      .drawerSourceLink{
+        margin-bottom:10px;
+      }
+
+      .drawerSourceLink:last-of-type{
+        margin-bottom:0;
+      }
+
+      .drawerSourceLinkLabel{
+        font-size:11px;
+        color:var(--muted);
+        font-weight:700;
+        text-transform:uppercase;
+        letter-spacing:0.25px;
+        margin-bottom:3px;
+      }
+
+      .drawerSourceLinkUrl{
+        font-size:12px;
+        color:var(--accent);
+        text-decoration:none;
+        word-break:break-all;
+        line-height:1.4;
+        cursor:pointer;
+      }
+
+      .drawerSourceLinkUrl:hover{
+        text-decoration:underline;
       }
 
       .exportModal{
