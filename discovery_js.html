@@ -208,6 +208,7 @@
       }
 
       const FILTER_DEFS = [
+        { key: "formats", label: "Type", placeholder: "All types" },
         { key: "products", label: "Product", placeholder: "All products" },
         { key: "tdps", label: "TDP", placeholder: "All TDPs" },
         { key: "salesTactics", label: "Sales Tactic", placeholder: "All tactics" },
@@ -1718,8 +1719,10 @@ async function copyText(text){
 
       function renderTopFilters(filterOptions){
         FILTER_DEFS.forEach(def => {
+          const slot = getCachedElement(`filter-slot-${def.key}`);
+          if (!slot) return; // Skip if UI slot doesn't exist (e.g., formats hidden from More filters)
           const html = renderSingleFilter(def, filterOptions[def.key] || []);
-          getCachedElement(`filter-slot-${def.key}`).innerHTML = html;
+          slot.innerHTML = html;
         });
         // Sync visual states after rendering filters
         updateQuickFilterVisuals();
@@ -1896,7 +1899,6 @@ async function copyText(text){
 
       function resetFilters(){
         document.getElementById("globalSearch").value = "";
-        filterState.formats = [];
         FILTER_DEFS.forEach(def => {
           filterState[def.key] = [];
         });
