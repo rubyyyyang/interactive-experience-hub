@@ -1270,11 +1270,15 @@ Shared via The Interact Hub`;
         if (!link) return false;
         try {
           const url = new URL(link);
-          const hostname = url.hostname.toLowerCase();
-          // Validate Arcade hostname and edit path
-          if (hostname === 'app.arcade.software' && url.pathname.indexOf('/flows/') === 0 && url.pathname.indexOf('/edit') !== -1) {
-            return true;
-          }
+          // Require HTTPS, exact Arcade hostname, and valid /flows/{id}/edit path
+          if (url.protocol !== 'https:') return false;
+          if (url.hostname.toLowerCase() !== 'app.arcade.software') return false;
+
+          // Validate path structure: /flows/{id}/edit
+          const pathMatch = url.pathname.match(/^\/flows\/([A-Za-z0-9_-]+)\/edit$/);
+          if (!pathMatch) return false;
+
+          return true;
         } catch (e) {
           // Invalid URL
         }
@@ -3795,7 +3799,8 @@ User Agent: ${navigator.userAgent}`;
       // Selection mode functions
       let SELECTION_LOADING = false;
 
-      function toggleSelectionMode(){
+      function activateSelectionMode(recordIdToAdd) {
+        // Shared activation lifecycle
         const fab = document.getElementById("fabMain");
         const fabLabel = document.getElementById("fabLabel");
         const fabIcon = document.getElementById("fabIcon");
@@ -3820,17 +3825,14 @@ User Agent: ${navigator.userAgent}`;
         const minimumLoadingTime = 180;
 
         setTimeout(() => {
-          SELECTION_MODE = !SELECTION_MODE;
+          SELECTION_MODE = true;
+          SELECTION_BAR_HIDDEN = false;
+          fab.classList.add("active");
+          selectionBar.classList.add("show");
 
-          if (SELECTION_MODE) {
-            SELECTION_BAR_HIDDEN = false;
-            fab.classList.add("active");
-            selectionBar.classList.add("show");
-          } else {
-            SELECTION_BAR_HIDDEN = false;
-            fab.classList.remove("active");
-            selectionBar.classList.remove("show");
-            SELECTED_CARDS.clear();
+          // Add specific record if provided (from Drawer)
+          if (recordIdToAdd) {
+            toggleCardSelection(recordIdToAdd);
           }
 
           updateSelectionCounter();
@@ -3844,12 +3846,72 @@ User Agent: ${navigator.userAgent}`;
             SELECTION_LOADING = false;
             fab.classList.remove("loading");
             fab.style.pointerEvents = "auto";
-            fabLabel.textContent = SELECTION_MODE ? "Exit" : "Select";
-            fabIcon.innerHTML = SELECTION_MODE
-              ? `<path d="M4 9h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`
-              : `<path d="M4 9h10M9 4v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
+            fabLabel.textContent = "Exit";
+            fabIcon.innerHTML = `<path d="M4 9h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
           }, remainingTime);
         }, 30);
+      }
+
+      function deactivateSelectionMode() {
+        // Shared deactivation lifecycle
+        const fab = document.getElementById("fabMain");
+        const fabLabel = document.getElementById("fabLabel");
+        const fabIcon = document.getElementById("fabIcon");
+        const selectionBar = document.getElementById("selectionFloatingBar");
+
+        SELECTION_MODE = false;
+        SELECTION_BAR_HIDDEN = false;
+        fab.classList.remove("active");
+        selectionBar.classList.remove("show");
+        SELECTED_CARDS.clear();
+
+        updateSelectionCounter();
+        applySelectionModeToVisibleCards();
+        updateAllVisibleCards();
+
+        SELECTION_LOADING = false;
+        fab.classList.remove("loading");
+        fab.style.pointerEvents = "auto";
+        fabLabel.textContent = "Select";
+        fabIcon.innerHTML = `<path d="M4 9h10M9 4v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
+      }
+
+      function toggleSelectionMode(){
+        if (SELECTION_LOADING) return;
+
+        if (!SELECTION_MODE) {
+          activateSelectionMode();
+        } else {
+          const fab = document.getElementById("fabMain");
+          const fabLabel = document.getElementById("fabLabel");
+          const fabIcon = document.getElementById("fabIcon");
+
+          SELECTION_LOADING = true;
+          fab.style.pointerEvents = "none";
+          fab.classList.add("loading");
+          fabLabel.textContent = "Loading...";
+          fabIcon.innerHTML = `
+            <svg width="18" height="18" viewBox="0 0 24 24" class="fabIcon loading-spinner">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.416" stroke-dashoffset="31.416">
+                <animate attributeName="stroke-dasharray" dur="2s" values="0 31.416;15.708 15.708;0 31.416" repeatCount="indefinite"/>
+                <animate attributeName="stroke-dashoffset" dur="2s" values="0;-15.708;-31.416" repeatCount="indefinite"/>
+              </circle>
+            </svg>
+          `;
+
+          const startTime = Date.now();
+          const minimumLoadingTime = 180;
+
+          setTimeout(() => {
+            deactivateSelectionMode();
+            const elapsedTime = Date.now() - startTime;
+            const remainingTime = Math.max(0, minimumLoadingTime - elapsedTime);
+
+            setTimeout(() => {
+              // Already handled in deactivateSelectionMode
+            }, remainingTime);
+          }, 30);
+        }
       }
 
       function toggleCardSelection(recordId) {
@@ -3901,65 +3963,13 @@ User Agent: ${navigator.userAgent}`;
 
         // Add to selection
         if (!SELECTION_MODE) {
-          // Need to activate Selection Mode first, then add
-          activateSelectionModeAndAdd(recordId);
+          // Activate Selection Mode and add record via shared lifecycle
+          activateSelectionMode(recordId);
         } else {
           // Selection Mode already active, use existing flow
           toggleCardSelection(recordId);
           updateDrawerSelectionButton(recordId);
         }
-      }
-
-      function activateSelectionModeAndAdd(recordId) {
-        // Activate Selection Mode, preserving existing selections
-        const fab = document.getElementById("fabMain");
-        const fabLabel = document.getElementById("fabLabel");
-        const fabIcon = document.getElementById("fabIcon");
-        const selectionBar = document.getElementById("selectionFloatingBar");
-
-        if (SELECTION_LOADING) return;
-
-        SELECTION_LOADING = true;
-        fab.style.pointerEvents = "none";
-        fab.classList.add("loading");
-        fabLabel.textContent = "Loading...";
-        fabIcon.innerHTML = `
-          <svg width="18" height="18" viewBox="0 0 24 24" class="fabIcon loading-spinner">
-            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.416" stroke-dashoffset="31.416">
-              <animate attributeName="stroke-dasharray" dur="2s" values="0 31.416;15.708 15.708;0 31.416" repeatCount="indefinite"/>
-              <animate attributeName="stroke-dashoffset" dur="2s" values="0;-15.708;-31.416" repeatCount="indefinite"/>
-            </circle>
-          </svg>
-        `;
-
-        const startTime = Date.now();
-        const minimumLoadingTime = 180;
-
-        setTimeout(() => {
-          SELECTION_MODE = true;
-          SELECTION_BAR_HIDDEN = false;
-          fab.classList.add("active");
-          selectionBar.classList.add("show");
-
-          // Add the record to selection (not clearing existing)
-          SELECTED_CARDS.add(recordId);
-
-          updateSelectionCounter();
-          applySelectionModeToVisibleCards();
-          updateAllVisibleCards();
-          updateDrawerSelectionButton(recordId);
-
-          const elapsedTime = Date.now() - startTime;
-          const remainingTime = Math.max(0, minimumLoadingTime - elapsedTime);
-
-          setTimeout(() => {
-            SELECTION_LOADING = false;
-            fab.classList.remove("loading");
-            fab.style.pointerEvents = "auto";
-            fabLabel.textContent = "Exit";
-            fabIcon.innerHTML = `<path d="M4 9h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
-          }, remainingTime);
-        }, 30);
       }
 
       function updateDrawerSelectionButton(recordId) {
