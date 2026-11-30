@@ -208,7 +208,6 @@
       }
 
       const FILTER_DEFS = [
-        { key: "formats", label: "Type", placeholder: "All types" },
         { key: "products", label: "Product", placeholder: "All products" },
         { key: "tdps", label: "TDP", placeholder: "All TDPs" },
         { key: "salesTactics", label: "Sales Tactic", placeholder: "All tactics" },
@@ -1897,6 +1896,7 @@ async function copyText(text){
 
       function resetFilters(){
         document.getElementById("globalSearch").value = "";
+        filterState.formats = [];
         FILTER_DEFS.forEach(def => {
           filterState[def.key] = [];
         });
