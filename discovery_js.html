@@ -3833,6 +3833,7 @@ User Agent: ${navigator.userAgent}`;
           // Add specific record if provided (from Drawer)
           if (recordIdToAdd) {
             toggleCardSelection(recordIdToAdd);
+            updateDrawerSelectionButton(recordIdToAdd);
           }
 
           updateSelectionCounter();
