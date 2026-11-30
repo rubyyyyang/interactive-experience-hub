@@ -845,6 +845,19 @@
         border-color:var(--accent);
         color:var(--accent);
       }
+      .btn.muted.selected{
+        border-color:var(--accent);
+        background:rgba(109,40,217,0.08);
+        color:var(--accent);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .btn.muted.selected {
+          background:rgba(139,92,246,0.12);
+        }
+      }
+      [data-theme="dark"] .btn.muted.selected {
+        background:rgba(139,92,246,0.12);
+      }
 
       [data-tooltip]{
         position:relative;

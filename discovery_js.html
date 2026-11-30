@@ -1267,8 +1267,26 @@ Shared via The Interact Hub`;
       }
 
       function getLaunchButtonLabel(item) {
-        // YouTube and Video Demo both use "Watch Video"
-        return (isYouTubeItem(item) || isVideoDemo(item)) ? 'Watch Video' : 'Launch Demo';
+        // Determine label based on format and actual primary URL
+        if (isVideoDemo(item)) return 'Watch Video';
+
+        if (isYouTubeItem(item)) {
+          // Check if primary link goes directly to YouTube
+          const primaryUrl = getPrimaryLink(item);
+          if (primaryUrl) {
+            try {
+              const hostname = new URL(primaryUrl).hostname.toLowerCase();
+              if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) {
+                return 'Watch on YouTube';
+              }
+            } catch (e) {
+              // Invalid URL, fall through to default
+            }
+          }
+          return 'Watch Video';
+        }
+
+        return 'Launch Demo';
       }
 
       function getPrimaryLink(item){
@@ -1330,6 +1348,13 @@ Shared via The Interact Hub`;
             return token && token.toLowerCase() !== 'n/a';
           });
         return tokens.join(', ');
+      }
+
+      function normalizeMetadataValue(value) {
+        if (value === null || value === undefined) return '';
+        const trimmed = String(value).trim();
+        if (!trimmed || trimmed.toLowerCase() === 'n/a') return '';
+        return trimmed;
       }
 
       function findEmailExportLinks(item) {
@@ -2750,30 +2775,57 @@ function renderDrawerLink(label, url, actionLabel, recordId){
         if (rec.duration) {
           otherMeta.push(`<span class="badge duration">${escapeHtml(rec.duration)} min</span>`);
         }
-        if (rec.product) {
-          otherMeta.push(renderProductBadge(rec.product));
+        const normalizedProduct = normalizeProductDisplay(rec.product);
+        if (normalizedProduct) {
+          otherMeta.push(renderProductBadge(normalizedProduct));
         }
 
         document.getElementById("drawerMeta").innerHTML = experienceTypeMeta + otherMeta.join("");
 
         const primaryUrl = getPrimaryLink(rec);
         const isSaved = SAVED_ARCADES.has(rec.recordId);
+        const isSelected = SELECTED_CARDS.has(rec.recordId);
+        const editLink = hasEditableSource(rec) ? getEditLink(rec) : '';
+        const showEditAction = editLink && editLink.indexOf('app.arcade.software') !== -1;
 
         document.getElementById("drawerBody").innerHTML = `
           <div class="drawerSection">
             ${primaryUrl ? `<a class="btn launch drawerPrimaryLaunch" href="${escapeAttr(primaryUrl)}" target="_blank" rel="noopener" onclick="trackIndividualArcade('launch_demo', '${escapeAttr(rec.recordId)}');" style="text-decoration:none;">${getLaunchButtonLabel(rec)}</a>` : ''}
           </div>
 
-          <div class="drawerSection" style="display:flex;gap:8px;align-items:center;">
+          <div class="drawerSection" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <button class="btn small muted drawerSaveBtn" data-record-id="${escapeAttr(rec.recordId)}" onclick="toggleSavedArcade('${escapeAttr(rec.recordId)}'); syncCardBookmarkIcons_();" style="display:inline-flex;align-items:center;gap:6px;" title="${isSaved ? 'Saved' : 'Save Demo'}">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2z"/></svg>
               <span>${isSaved ? 'Saved' : 'Save'}</span>
             </button>
             ${primaryUrl ? `<button class="btn small muted" onclick="copyText('${escapeAttr(primaryUrl)}');" style="display:inline-flex;align-items:center;gap:6px;">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 73.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 0113.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
               <span>Copy Link</span>
             </button>` : ''}
+            <button class="btn small muted drawerAddToSelectionBtn" onclick="addToSelectionFromDrawer('${escapeAttr(rec.recordId)}');" style="display:inline-flex;align-items:center;gap:6px;" aria-pressed="${isSelected ? 'true' : 'false'}">
+              ${isSelected ? `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span>Selected</span>
+              ` : `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"/>
+                  <line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                <span>Add to selection</span>
+              `}
+            </button>
           </div>
+
+          ${showEditAction ? `
+            <div class="drawerSection" style="padding-top:4px;">
+              <button class="btn small muted" onclick="copyText('${escapeAttr(editLink)}'); showSuccess('Edit link copied to clipboard', 'Link Copied');" style="display:inline-flex;align-items:center;gap:6px;" title="Copy editable Arcade link to clipboard">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M5 11H3.5A1.5 1.5 0 012 9.5v-7A1.5 1.5 0 0113.5 1h7A1.5 1.5 0 0112 2.5V5"/></svg>
+                <span>Edit in Arcade</span>
+              </button>
+            </div>
+          ` : ''}
 
           <div class="drawerSection" style="border-top:1px solid var(--border);padding-top:16px;margin-top:8px;">
             <div class="drawerKicker">About this experience</div>
@@ -2782,48 +2834,80 @@ function renderDrawerLink(label, url, actionLabel, recordId){
             </div>
           </div>
 
-          <div class="drawerSection" style="border-top:1px solid var(--border);padding-top:16px;">
-            <div class="drawerKicker">Created by</div>
-            <div style="font-size:13px;line-height:1.6;">
-              ${rec.creatorName ? `<div><strong>${escapeHtml(rec.creatorName)}</strong></div>` : ''}
-              ${rec.creatorTeam ? `<div style="color:var(--muted);">${escapeHtml(rec.creatorTeam)}</div>` : ''}
-              ${rec.creatorEmail ? `<div><a href="mailto:${escapeAttr(rec.creatorEmail)}" style="color:var(--accent);text-decoration:none;">${escapeHtml(rec.creatorEmail)}</a></div>` : ''}
+          ${(normalizeMetadataValue(rec.creatorName) || normalizeMetadataValue(rec.creatorTeam) || normalizeMetadataValue(rec.creatorEmail)) ? `
+            <div class="drawerSection" style="border-top:1px solid var(--border);padding-top:16px;">
+              <div class="drawerKicker">Created by</div>
+              <div style="font-size:13px;line-height:1.6;">
+                ${normalizeMetadataValue(rec.creatorName) ? `<div><strong>${escapeHtml(rec.creatorName)}</strong></div>` : ''}
+                ${normalizeMetadataValue(rec.creatorTeam) ? `<div style="color:var(--muted);">${escapeHtml(rec.creatorTeam)}</div>` : ''}
+                ${normalizeMetadataValue(rec.creatorEmail) ? `<div><a href="mailto:${escapeAttr(rec.creatorEmail)}" style="color:var(--accent);text-decoration:none;">${escapeHtml(rec.creatorEmail)}</a></div>` : ''}
+              </div>
             </div>
-          </div>
+          ` : ''}
 
-          <details class="drawerSection">
-            <summary>
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
-              </svg>
-              <span class="drawerKicker">Metadata</span>
-            </summary>
-            <div class="kv" style="margin-top:12px;">
-              ${rec.primaryProduct ? '<div class="k">Primary Product</div><div class="v">' + escapeHtml(rec.primaryProduct) + '</div>' : ''}
-              ${rec.secondaryProduct ? '<div class="k">Secondary Product</div><div class="v">' + escapeHtml(rec.secondaryProduct) + '</div>' : ''}
-              ${rec.primaryTopic ? '<div class="k">Primary Topic</div><div class="v">' + escapeHtml(rec.primaryTopic) + '</div>' : ''}
-              ${rec.secondaryTopic ? '<div class="k">Secondary Topic</div><div class="v">' + escapeHtml(rec.secondaryTopic) + '</div>' : ''}
-              ${rec.tdp ? '<div class="k">TDP</div><div class="v">' + escapeHtml(rec.tdp) + '</div>' : ''}
-              ${rec.marketingProgram ? '<div class="k">Marketing Program</div><div class="v">' + escapeHtml(rec.marketingProgram) + '</div>' : ''}
-              ${rec.salesTactic ? '<div class="k">Sales Tactic</div><div class="v">' + escapeHtml(rec.salesTactic) + '</div>' : ''}
-              ${rec.event ? '<div class="k">Event</div><div class="v">' + escapeHtml(rec.event) + '</div>' : ''}
-              ${rec.language ? '<div class="k">Language</div><div class="v">' + escapeHtml(rec.language) + '</div>' : ''}
-              ${rec.globalId ? '<div class="k">Global ID</div><div class="v">' + escapeHtml(rec.globalId) + '</div>' : ''}
-            </div>
-          </details>
+          ${(() => {
+            const normalizedPrimaryProduct = normalizeProductDisplay(rec.primaryProduct);
+            const normalizedSecondaryProduct = normalizeProductDisplay(rec.secondaryProduct);
+            const normalizedPrimaryTopic = normalizeMetadataValue(rec.primaryTopic);
+            const normalizedSecondaryTopic = normalizeMetadataValue(rec.secondaryTopic);
+            const normalizedTdp = normalizeMetadataValue(rec.tdp);
+            const normalizedMarketingProgram = normalizeMetadataValue(rec.marketingProgram);
+            const normalizedSalesTactic = normalizeMetadataValue(rec.salesTactic);
+            const normalizedEvent = normalizeMetadataValue(rec.event);
+            const normalizedLanguage = normalizeMetadataValue(rec.language);
+            const normalizedGlobalId = normalizeMetadataValue(rec.globalId);
 
-          <div class="drawerSection">
-            <div class="drawerKicker">Additional Links</div>
-            ${(isYouTubeItem(rec) || isVideoDemo(rec))
-              ? (rec.productionLink ? renderDrawerLink("Video Demo", rec.productionLink, "Watch Video", rec.recordId) : '')
-                + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published video demo.</p>' : '')
-              : (getLaunchLink(rec) ? renderDrawerLink("Demo Page", getLaunchLink(rec), "Launch Demo", rec.recordId) : '')
-                + (rec.productionLink ? renderDrawerLink("Production Link", rec.productionLink) : '')
-                + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published version of this demo, embedded on the demo page.</p>' : '')
-                + (hasEditableSource(rec) && getEditLink(rec) ? renderDrawerLink("Creation Link", getEditLink(rec), "Edit in Arcade") : '')
-                + (hasEditableSource(rec) && getEditLink(rec) ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The editable source in Arcade. Changes here won\'t appear on the live demo page automatically. To publish updates, submit a new version through the creator intake form or contact the team at interactive-experiences@redhat.com.</p>' : '')
-            }
-          </div>
+            const hasMetadata = normalizedPrimaryProduct || normalizedSecondaryProduct ||
+                               normalizedPrimaryTopic || normalizedSecondaryTopic ||
+                               normalizedTdp || normalizedMarketingProgram ||
+                               normalizedSalesTactic || normalizedEvent ||
+                               normalizedLanguage || normalizedGlobalId;
+
+            return hasMetadata ? `
+              <details class="drawerSection">
+                <summary>
+                  <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                  </svg>
+                  <span class="drawerKicker">Metadata</span>
+                </summary>
+                <div class="kv" style="margin-top:12px;">
+                  ${normalizedPrimaryProduct ? '<div class="k">Primary Product</div><div class="v">' + escapeHtml(normalizedPrimaryProduct) + '</div>' : ''}
+                  ${normalizedSecondaryProduct ? '<div class="k">Secondary Product</div><div class="v">' + escapeHtml(normalizedSecondaryProduct) + '</div>' : ''}
+                  ${normalizedPrimaryTopic ? '<div class="k">Primary Topic</div><div class="v">' + escapeHtml(normalizedPrimaryTopic) + '</div>' : ''}
+                  ${normalizedSecondaryTopic ? '<div class="k">Secondary Topic</div><div class="v">' + escapeHtml(normalizedSecondaryTopic) + '</div>' : ''}
+                  ${normalizedTdp ? '<div class="k">TDP</div><div class="v">' + escapeHtml(normalizedTdp) + '</div>' : ''}
+                  ${normalizedMarketingProgram ? '<div class="k">Marketing Program</div><div class="v">' + escapeHtml(normalizedMarketingProgram) + '</div>' : ''}
+                  ${normalizedSalesTactic ? '<div class="k">Sales Tactic</div><div class="v">' + escapeHtml(normalizedSalesTactic) + '</div>' : ''}
+                  ${normalizedEvent ? '<div class="k">Event</div><div class="v">' + escapeHtml(normalizedEvent) + '</div>' : ''}
+                  ${normalizedLanguage ? '<div class="k">Language</div><div class="v">' + escapeHtml(normalizedLanguage) + '</div>' : ''}
+                  ${normalizedGlobalId ? '<div class="k">Global ID</div><div class="v">' + escapeHtml(normalizedGlobalId) + '</div>' : ''}
+                </div>
+              </details>
+            ` : '';
+          })()}
+
+          ${(() => {
+            const launchLink = getLaunchLink(rec);
+            const hasAdditionalLinks = (isYouTubeItem(rec) || isVideoDemo(rec))
+              ? !!rec.productionLink
+              : !!(launchLink || rec.productionLink || (hasEditableSource(rec) && getEditLink(rec)));
+
+            return hasAdditionalLinks ? `
+              <div class="drawerSection">
+                <div class="drawerKicker">Additional Links</div>
+                ${(isYouTubeItem(rec) || isVideoDemo(rec))
+                  ? (rec.productionLink ? renderDrawerLink("Video Demo", rec.productionLink, "Watch Video", rec.recordId) : '')
+                    + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published video demo.</p>' : '')
+                  : (launchLink ? renderDrawerLink("Demo Page", launchLink, "Launch Demo", rec.recordId) : '')
+                    + (rec.productionLink ? renderDrawerLink("Production Link", rec.productionLink) : '')
+                    + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published version of this demo, embedded on the demo page.</p>' : '')
+                    + (hasEditableSource(rec) && getEditLink(rec) ? renderDrawerLink("Creation Link", getEditLink(rec), "Edit in Arcade") : '')
+                    + (hasEditableSource(rec) && getEditLink(rec) ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The editable source in Arcade. Changes here won\\'t appear on the live demo page automatically. To publish updates, submit a new version through the creator intake form or contact the team at interactive-experiences@redhat.com.</p>' : '')
+                }
+              </div>
+            ` : '';
+          })()}
 
         `;
 
@@ -3776,6 +3860,106 @@ User Agent: ${navigator.userAgent}`;
           });
         } catch (error) {
           console.warn('Selection analytics failed:', error);
+        }
+      }
+
+      function addToSelectionFromDrawer(recordId) {
+        recordId = String(recordId || "");
+        if (!recordId) return;
+
+        const wasSelected = SELECTED_CARDS.has(recordId);
+
+        if (wasSelected) {
+          // Remove from selection
+          SELECTED_CARDS.delete(recordId);
+          updateSelectionCounter();
+          updateCardVisualState(recordId);
+          updateDrawerSelectionButton(recordId);
+          return;
+        }
+
+        // Add to selection
+        SELECTED_CARDS.add(recordId);
+
+        if (!SELECTION_MODE) {
+          // Activate selection mode asynchronously, then update UI
+          const fab = document.getElementById("fabMain");
+          const fabLabel = document.getElementById("fabLabel");
+          const fabIcon = document.getElementById("fabIcon");
+          const selectionBar = document.getElementById("selectionFloatingBar");
+
+          if (SELECTION_LOADING) return;
+
+          SELECTION_LOADING = true;
+          fab.style.pointerEvents = "none";
+          fab.classList.add("loading");
+          fabLabel.textContent = "Loading...";
+          fabIcon.innerHTML = `
+            <svg width="18" height="18" viewBox="0 0 24 24" class="fabIcon loading-spinner">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.416" stroke-dashoffset="31.416">
+                <animate attributeName="stroke-dasharray" dur="2s" values="0 31.416;15.708 15.708;0 31.416" repeatCount="indefinite"/>
+                <animate attributeName="stroke-dashoffset" dur="2s" values="0;-15.708;-31.416" repeatCount="indefinite"/>
+              </circle>
+            </svg>
+          `;
+
+          const startTime = Date.now();
+          const minimumLoadingTime = 180;
+
+          setTimeout(() => {
+            SELECTION_MODE = true;
+            SELECTION_BAR_HIDDEN = false;
+            fab.classList.add("active");
+            selectionBar.classList.add("show");
+
+            updateSelectionCounter();
+            applySelectionModeToVisibleCards();
+            updateAllVisibleCards();
+            updateDrawerSelectionButton(recordId);
+
+            const elapsedTime = Date.now() - startTime;
+            const remainingTime = Math.max(0, minimumLoadingTime - elapsedTime);
+
+            setTimeout(() => {
+              SELECTION_LOADING = false;
+              fab.classList.remove("loading");
+              fab.style.pointerEvents = "auto";
+              fabLabel.textContent = "Exit";
+              fabIcon.innerHTML = `<path d="M4 9h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
+            }, remainingTime);
+          }, 30);
+        } else {
+          // Selection mode already active, just update
+          updateSelectionCounter();
+          updateCardVisualState(recordId);
+          updateDrawerSelectionButton(recordId);
+        }
+      }
+
+      function updateDrawerSelectionButton(recordId) {
+        const btn = document.querySelector('.drawerAddToSelectionBtn');
+        if (!btn) return;
+
+        const isSelected = SELECTED_CARDS.has(recordId);
+        btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+        if (isSelected) {
+          btn.classList.add('selected');
+          btn.innerHTML = `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span>Selected</span>
+          `;
+        } else {
+          btn.classList.remove('selected');
+          btn.innerHTML = `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Add to selection</span>
+          `;
         }
       }
 
