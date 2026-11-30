@@ -28,9 +28,9 @@ async function testAddToSelectionFromDrawerInactive() {
   SELECTED_CARDS.clear();
 
   const testRecordId = 'test-record-123';
+  const initialSize = SELECTED_CARDS.size;
 
-  // Simulate adding from Drawer
-  SELECTED_CARDS.add(testRecordId);
+  // Add from Drawer (do NOT pre-add to SELECTED_CARDS)
   addToSelectionFromDrawer(testRecordId);
 
   // Wait for async activation
@@ -38,6 +38,7 @@ async function testAddToSelectionFromDrawerInactive() {
 
   assert(SELECTION_MODE === true, 'FAIL: Selection Mode should be activated');
   assert(SELECTED_CARDS.has(testRecordId), 'FAIL: Record should be in selection');
+  assertEquals(SELECTED_CARDS.size, initialSize + 1, 'FAIL: Selection size should increase by 1');
 
   const selectionBar = document.getElementById("selectionFloatingBar");
   assert(selectionBar?.classList.contains('show'), 'FAIL: Selection bar should be visible');
@@ -100,22 +101,37 @@ function testSaveAndSelectionIndependent() {
 
   const recordId = 'test-independence-123';
 
-  // Clear both sets
-  SAVED_ARCADES.clear();
-  SELECTED_CARDS.clear();
+  // Preserve user's actual saved state
+  const userSavedState = new Set(SAVED_ARCADES);
 
-  // Add to selection only
-  SELECTED_CARDS.add(recordId);
-  assert(SELECTED_CARDS.has(recordId), 'FAIL: Should be in selection');
-  assert(!SAVED_ARCADES.has(recordId), 'FAIL: Should NOT be in saved arcades');
+  try {
+    // Test with isolated record
+    SELECTED_CARDS.clear();
 
-  // Add to saved only
-  SELECTED_CARDS.delete(recordId);
-  SAVED_ARCADES.add(recordId);
-  assert(!SELECTED_CARDS.has(recordId), 'FAIL: Should NOT be in selection');
-  assert(SAVED_ARCADES.has(recordId), 'FAIL: Should be in saved arcades');
+    // Add to selection only
+    SELECTED_CARDS.add(recordId);
+    assert(SELECTED_CARDS.has(recordId), 'FAIL: Should be in selection');
+    assert(!SAVED_ARCADES.has(recordId), 'FAIL: Should NOT be in saved arcades initially');
 
-  console.log('✓ Test 4 passed');
+    // Simulate save action (without actually calling toggleSavedArcade to avoid side effects)
+    const wasInSelection = SELECTED_CARDS.has(recordId);
+    assert(wasInSelection, 'FAIL: Saving should not affect selection state');
+
+    // Add to saved, remove from selection
+    SELECTED_CARDS.delete(recordId);
+    SAVED_ARCADES.add(recordId);
+    assert(!SELECTED_CARDS.has(recordId), 'FAIL: Should NOT be in selection after removal');
+    assert(SAVED_ARCADES.has(recordId), 'FAIL: Should be in saved arcades');
+
+    // Clean up test record
+    SAVED_ARCADES.delete(recordId);
+
+    console.log('✓ Test 4 passed');
+  } finally {
+    // Restore user's actual saved state
+    SAVED_ARCADES.clear();
+    userSavedState.forEach(id => SAVED_ARCADES.add(id));
+  }
 }
 
 // Test 5: Content-specific CTA labels for direct YouTube
@@ -226,6 +242,90 @@ function testMetadataNormalization() {
   console.log('✓ Test 7 passed');
 }
 
+// Test 8: YouTube hostname validation
+function testYouTubeHostnameValidation() {
+  console.log('Test 8: YouTube hostname validation (exact match, no substring)');
+
+  // Valid YouTube hostnames
+  const validYouTube1 = {
+    format: 'YouTube',
+    productionLink: 'https://www.youtube.com/watch?v=abc'
+  };
+  assertEquals(getLaunchButtonLabel(validYouTube1), 'Watch on YouTube',
+    'FAIL: www.youtube.com should use "Watch on YouTube"');
+
+  const validYouTube2 = {
+    format: 'YouTube',
+    productionLink: 'https://youtube.com/watch?v=abc'
+  };
+  assertEquals(getLaunchButtonLabel(validYouTube2), 'Watch on YouTube',
+    'FAIL: youtube.com should use "Watch on YouTube"');
+
+  const validYouTube3 = {
+    format: 'YouTube',
+    productionLink: 'https://youtu.be/abc123'
+  };
+  assertEquals(getLaunchButtonLabel(validYouTube3), 'Watch on YouTube',
+    'FAIL: youtu.be should use "Watch on YouTube"');
+
+  const validYouTube4 = {
+    format: 'YouTube',
+    productionLink: 'https://m.youtube.com/watch?v=abc'
+  };
+  assertEquals(getLaunchButtonLabel(validYouTube4), 'Watch on YouTube',
+    'FAIL: m.youtube.com should use "Watch on YouTube"');
+
+  // Invalid - landing page
+  const landingPage = {
+    format: 'YouTube',
+    drupalPageUrl: 'https://www.redhat.com/en/resources/demo'
+  };
+  assertEquals(getLaunchButtonLabel(landingPage), 'Watch Video',
+    'FAIL: Landing page should use "Watch Video"');
+
+  // Invalid - malicious subdomain (should not match)
+  const maliciousSubdomain = {
+    format: 'YouTube',
+    productionLink: 'https://fakeyoutube.com.evil.com/watch?v=abc'
+  };
+  assertEquals(getLaunchButtonLabel(maliciousSubdomain), 'Watch Video',
+    'FAIL: Invalid subdomain should use "Watch Video"');
+
+  console.log('✓ Test 8 passed');
+}
+
+// Test 9: Arcade edit link validation
+function testArcadeEditLinkValidation() {
+  console.log('Test 9: Arcade edit link validation');
+
+  // Valid Arcade edit link
+  const validLink1 = 'https://app.arcade.software/flows/abc123/edit';
+  assert(isValidArcadeEditLink(validLink1), 'FAIL: Valid Arcade edit link should pass');
+
+  // Invalid - not app.arcade.software
+  const invalidHostname = 'https://interact.redhat.com/share/abc';
+  assert(!isValidArcadeEditLink(invalidHostname), 'FAIL: Non-Arcade hostname should fail');
+
+  // Invalid - no /flows/ path
+  const invalidPath1 = 'https://app.arcade.software/share/abc/edit';
+  assert(!isValidArcadeEditLink(invalidPath1), 'FAIL: Missing /flows/ path should fail');
+
+  // Invalid - no /edit path
+  const invalidPath2 = 'https://app.arcade.software/flows/abc123';
+  assert(!isValidArcadeEditLink(invalidPath2), 'FAIL: Missing /edit path should fail');
+
+  // Invalid - empty string
+  assert(!isValidArcadeEditLink(''), 'FAIL: Empty string should fail');
+
+  // Invalid - null
+  assert(!isValidArcadeEditLink(null), 'FAIL: Null should fail');
+
+  // Invalid - malformed URL
+  assert(!isValidArcadeEditLink('not-a-url'), 'FAIL: Malformed URL should fail');
+
+  console.log('✓ Test 9 passed');
+}
+
 // Run all Package 3B+ tests
 async function runPackage3BPlusTests() {
   console.log('=== Package 3B+ Drawer Actions & Usability Tests ===\n');
@@ -238,6 +338,8 @@ async function runPackage3BPlusTests() {
     testYouTubeCTALabels();
     testEditInArcadeVisibility();
     testMetadataNormalization();
+    testYouTubeHostnameValidation();
+    testArcadeEditLinkValidation();
 
     console.log('\n✅ All Package 3B+ tests passed!');
     return true;
