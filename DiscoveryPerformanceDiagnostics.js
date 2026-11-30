@@ -59,7 +59,7 @@ function runDiscoveryPerformanceDiagnostics() {
 
     // Measure compact representation and warm cache path
     summary.compactRepresentation = measureCompactRepresentation(indexResult.bundle);
-    summary.warmCachePath = measureWarmCachePath(summary.compactRepresentation.compressedPayload);
+    summary.warmCachePath = measureWarmCachePath(summary.compactRepresentation.compressedPayload, indexResult.bundle);
 
     printSummary(summary);
 
@@ -162,111 +162,32 @@ function measureIndexConstruction() {
     DISCOVERY_RUNTIME_MEMO.bundle = null;
   }
 
-  const stages = {};
+  // Use actual production builder to ensure YouTube_Responses and all logic is included
   const totalStart = Date.now();
-
-  // Replicate production index building logic with stage timing
-  const sh = getMasterSheet_();
-  const lastRow = sh.getLastRow();
-  const lastCol = sh.getLastColumn();
-
-  if (lastRow <= DISCOVERY_WEBAPP_CONFIG.HEADER_ROW) {
-    return {
-      timeMs: 0,
-      recordCount: 0,
-      stages: {},
-      bundle: { index: [], recordMap: {}, facetMaps: {}, sortedRecordIds: [], searchIndex: {} }
-    };
-  }
-
-  // Stage 1: Sheet reads and header map
-  const t1 = Date.now();
-  const headerMap = getHeaderMapFromSheet(sh, DISCOVERY_WEBAPP_CONFIG.HEADER_ROW);
-  const rowCount = lastRow - DISCOVERY_WEBAPP_CONFIG.HEADER_ROW;
-  const range = sh.getRange(DISCOVERY_WEBAPP_CONFIG.HEADER_ROW + 1, 1, rowCount, lastCol);
-  const data = range.getDisplayValues();
-  stages.sheetRead = Date.now() - t1;
-
-  // Stage 2: Link override extraction
-  const t2 = Date.now();
-  const linkOverridesByRow = getDiscoveryLinkOverridesForRange_(range, headerMap, data);
-  stages.linkOverrides = Date.now() - t2;
-
-  // Stage 3: Build records and filter discoverable
-  const t3 = Date.now();
-  const index = [];
-  const recordMap = {};
-  for (let i = 0; i < data.length; i++) {
-    const rowNumber = DISCOVERY_WEBAPP_CONFIG.HEADER_ROW + 1 + i;
-    const item = buildDiscoveryRecordFromRow_(data[i], rowNumber, headerMap, {
-      linkOverrides: linkOverridesByRow[i] || {}
-    });
-    if (!item.isDiscoverable) continue;
-    index.push(item);
-    recordMap[String(item.recordId)] = item;
-  }
-  stages.recordNormalization = Date.now() - t3;
-
-  // Stage 4: Build facet maps
-  const t4 = Date.now();
-  const facetMaps = {
-    products: {},
-    events: {},
-    tdps: {},
-    marketingPrograms: {},
-    salesTactics: {},
-    creatorNames: {},
-    formats: {}
-  };
-  for (const item of index) {
-    addRecordToFacetMap_(facetMaps.products, item.product, item.recordId);
-    addRecordToFacetMap_(facetMaps.events, item.event, item.recordId);
-    addRecordToFacetMap_(facetMaps.tdps, item.tdp, item.recordId);
-    addRecordToFacetMap_(facetMaps.marketingPrograms, item.marketingProgram, item.recordId);
-    addRecordToFacetMap_(facetMaps.salesTactics, item.salesTactic, item.recordId);
-    addRecordToFacetMap_(facetMaps.creatorNames, item.creatorNameClean, item.recordId);
-    addRecordToFacetMap_(facetMaps.formats, item.format, item.recordId);
-  }
-  stages.facetMaps = Date.now() - t4;
-
-  // Stage 5: Build search index
-  const t5 = Date.now();
-  const searchIndex = { terms: {}, prefixes: {} };
-  for (const item of index) {
-    addRecordToSearchIndex_(searchIndex, item, item.recordId);
-  }
-  stages.searchIndex = Date.now() - t5;
-
-  // Stage 6: Sort index
-  const t6 = Date.now();
-  index.sort(compareDiscoveryItems_);
-  stages.sorting = Date.now() - t6;
-
+  const bundle = getDiscoveryIndexBundle_();
   const totalTimeMs = Date.now() - totalStart;
-  const recordCount = index.length;
+
+  const recordCount = bundle.index ? bundle.index.length : 0;
+
+  // Check for YouTube records
+  const ytRecords = bundle.index ? bundle.index.filter(r => String(r.recordId).indexOf('yt-') === 0).length : 0;
+  const rmRecords = recordCount - ytRecords;
 
   console.log(`  Total time: ${totalTimeMs}ms`);
-  console.log(`  Records: ${recordCount}`);
+  console.log(`  Records: ${recordCount} (Request_Master: ${rmRecords}, YouTube_Responses: ${ytRecords})`);
   console.log(`  Per-record: ${recordCount > 0 ? (totalTimeMs / recordCount).toFixed(2) : 'N/A'}ms`);
-  console.log(`\n  Stage breakdown:`);
-  console.log(`    Sheet read: ${stages.sheetRead}ms`);
-  console.log(`    Link overrides: ${stages.linkOverrides}ms`);
-  console.log(`    Record normalization: ${stages.recordNormalization}ms`);
-  console.log(`    Facet maps: ${stages.facetMaps}ms`);
-  console.log(`    Search index: ${stages.searchIndex}ms`);
-  console.log(`    Sorting: ${stages.sorting}ms`);
 
-  const bundle = {
-    index: index,
-    recordMap: recordMap,
-    facetMaps: facetMaps,
-    sortedRecordIds: index.map(item => String(item.recordId)),
-    searchIndex: searchIndex
+  // Note: Stage-level timing would require instrumenting production code
+  // Prioritizing correct measurement of complete production bundle
+  const stages = {
+    note: 'Stage-level timing omitted to avoid duplicating production logic'
   };
 
   return {
     timeMs: totalTimeMs,
     recordCount: recordCount,
+    youtubeRecords: ytRecords,
+    requestMasterRecords: rmRecords,
     stages: stages,
     bundle: bundle
   };
@@ -529,22 +450,22 @@ function measureCompactRepresentation(bundle) {
     compressMs: compressTime,
     encodeMs: encodeTime,
     reconstructMs: reconstructTime,
-    reconstructionCorrect: reconstructMatches,
+    reconstructionCorrect: reconstructCorrect,
     compressedPayload: base64
   };
 }
 
-function measureWarmCachePath(compressedPayload) {
+function measureWarmCachePath(compressedPayload, originalBundle) {
   console.log('\n⚡ Warm cache path (complete retrieval + reconstruction)...');
 
-  const payloadBytes = Utilities.newBlob(compressedPayload).getBytes().length;
-  const chunksNeeded = Math.ceil(compressedPayload.length / 90000);
+  const payloadBytes = Utilities.newBlob(compressedPayload, 'text/plain', 'UTF-8').getBytes().length;
+  const chunksNeeded = Math.ceil(payloadBytes / 92160); // 90KB = 92160 bytes
 
   console.log(`  Payload: ${payloadBytes} bytes`);
   console.log(`  Chunks: ${chunksNeeded}`);
 
-  // Split into chunks
-  const chunkSize = 90000;
+  // Split into chunks (92160 bytes = 90KB, consistent with all measurements)
+  const chunkSize = 92160;
   const chunks = [];
   for (let i = 0; i < compressedPayload.length; i += chunkSize) {
     chunks.push(compressedPayload.substring(i, i + chunkSize));
@@ -620,6 +541,41 @@ function measureWarmCachePath(compressedPayload) {
 
     timings.total = Date.now() - t1;
 
+    // Verify reconstruction against original bundle
+    let verificationErrors = [];
+    if (originalBundle) {
+      if (reconstructed.index.length !== originalBundle.index.length) {
+        verificationErrors.push(`index length: ${reconstructed.index.length} vs ${originalBundle.index.length}`);
+      }
+
+      // Check first 5 record IDs
+      for (let i = 0; i < Math.min(5, reconstructed.index.length, originalBundle.index.length); i++) {
+        if (reconstructed.index[i].recordId !== originalBundle.index[i].recordId) {
+          verificationErrors.push(`recordId[${i}]: ${reconstructed.index[i].recordId} vs ${originalBundle.index[i].recordId}`);
+          break;
+        }
+      }
+
+      // Check ordering
+      const origOrder = originalBundle.index.map(r => r.recordId).join(',');
+      const reconOrder = reconstructed.index.map(r => r.recordId).join(',');
+      if (origOrder !== reconOrder) {
+        verificationErrors.push('sort order mismatch');
+      }
+
+      // Check facet maps
+      if (JSON.stringify(originalBundle.facetMaps) !== JSON.stringify(reconstructed.facetMaps)) {
+        verificationErrors.push('facetMaps mismatch');
+      }
+
+      // Check search index
+      if (JSON.stringify(originalBundle.searchIndex) !== JSON.stringify(reconstructed.searchIndex)) {
+        verificationErrors.push('searchIndex mismatch');
+      }
+    }
+
+    const verified = verificationErrors.length === 0 && originalBundle;
+
     console.log(`  Cache read (${chunksNeeded} chunks): ${timings.cacheRead}ms`);
     console.log(`  Chunk assembly: ${timings.chunkAssembly}ms`);
     console.log(`  Base64 decode: ${timings.base64Decode}ms`);
@@ -627,6 +583,10 @@ function measureWarmCachePath(compressedPayload) {
     console.log(`  JSON parse: ${timings.jsonParse}ms`);
     console.log(`  Reconstruct bundle: ${timings.reconstruction}ms`);
     console.log(`  TOTAL WARM PATH: ${timings.total}ms`);
+    console.log(`  Verification: ${verified ? 'PASS' : 'FAILED'}`);
+    if (verificationErrors.length > 0) {
+      console.warn(`  Verification errors: ${verificationErrors.join('; ')}`);
+    }
 
     return {
       cacheReadMs: timings.cacheRead,
@@ -636,6 +596,8 @@ function measureWarmCachePath(compressedPayload) {
       jsonParseMs: timings.jsonParse,
       reconstructionMs: timings.reconstruction,
       totalMs: timings.total,
+      verified: verified,
+      verificationErrors: verificationErrors,
       success: true
     };
 
@@ -903,13 +865,24 @@ function printSummary(summary) {
     console.log(`  Time saved per cache hit: ${coldMs - warmMs}ms`);
   }
 
-  console.log('\n💡 RECOMMENDATIONS:');
-  if (summary.compactRepresentation && summary.bundleComponents) {
-    console.log(`  ✅ Implement Strategy B (remove index array duplication)`);
-    console.log(`  ✅ Use ${summary.compactRepresentation.chunksNeeded}-chunk caching strategy`);
-    console.log(`  ✅ Expected cache hit performance: <${summary.warmCachePath.totalMs}ms (vs. ${summary.indexConstruction.timeMs}ms cold)`);
-    console.log(`  ⚠️ Fix cache invalidation gaps (YouTube edits, multi-cell edits, programmatic writes)`);
-    console.log(`  ⚠️ Use short cache TTL (5-15 min) for time-based features (Featured/Latest)`);
+  console.log('\n💡 FINDINGS:');
+  if (summary.compactRepresentation && summary.bundleComponents && summary.warmCachePath) {
+    const reconstructOk = summary.compactRepresentation.reconstructionCorrect;
+    const warmPathOk = summary.warmCachePath.verified;
+    const cachesOk = summary.cacheTest && summary.cacheTest.success;
+
+    if (reconstructOk && warmPathOk && cachesOk) {
+      console.log(`  ✅ Reconstruction verified`);
+      console.log(`  ✅ Cache round-trip successful`);
+      console.log(`  ✅ Warm path: ${summary.warmCachePath.totalMs}ms (vs. ${summary.indexConstruction.timeMs}ms cold)`);
+      console.log(`  ℹ️ Compact bundle: ${summary.compactRepresentation.chunksNeeded} chunks`);
+      console.log(`  ℹ️ Size reduction: ${summary.compactRepresentation.reduction}`);
+    } else {
+      console.warn(`  ⚠️ Verification incomplete:`);
+      if (!reconstructOk) console.warn(`     - Reconstruction failed`);
+      if (!warmPathOk) console.warn(`     - Warm path verification failed`);
+      if (!cachesOk) console.warn(`     - Cache round-trip failed`);
+    }
   }
 
   console.log('\n' + '='.repeat(60));
