@@ -7,7 +7,7 @@ The standard development flow is:
 ```text
 local changes
 → targeted tests
-→ clasp push
+→ clasp push (from main branch)
 → validate in the Apps Script development deployment
 → commit and push Git changes
 → manually update the versioned deployment in Google Apps Script
@@ -19,6 +19,43 @@ Git is the shared source of truth for the codebase. Google Apps Script is the ru
 `.clasp.json` remains local and maps the local repository to the corresponding Apps Script project.
 
 `clasp push` updates the Apps Script project source code. Production deployment is currently updated manually in Google Apps Script.
+
+### Deployment Workflow Rules
+
+**CRITICAL: Always deploy from the intended Git branch with verified configuration.**
+
+1. **Deploy from the correct branch:**
+   - DEV testing: Deploy from feature/worktree branch AFTER committing and pushing
+   - Production: Deploy from `main` branch ONLY after PR merge
+
+2. **Never manually copy files between branches/worktrees for deployment:**
+   - Use `clasp push` directly from the target branch directory
+   - Copying individual files risks incomplete deployments and version mismatches
+
+3. **Before every `clasp push`, verify:**
+   ```bash
+   pwd                          # Confirm working directory
+   git branch --show-current    # Confirm branch
+   git status                   # Confirm clean or expected changes
+   cat .clasp.json              # Confirm script ID matches target
+   git log -1 --oneline         # Confirm intended commit
+   ```
+
+4. **After deployment, verify the deployment matches the commit:**
+   ```bash
+   clasp pull # In a temporary directory
+   # Compare pulled files with git commit
+   ```
+
+5. **Production deployment checklist:**
+   - [ ] PR merged to `main`
+   - [ ] `git pull origin main` on clean main branch
+   - [ ] `npm test` passes
+   - [ ] On `main` branch (not worktree)
+   - [ ] No modified files (`git status`)
+   - [ ] Correct `.clasp.json` scriptId
+   - [ ] `clasp push` from main repository directory
+   - [ ] Verify deployment ID matches expected environment
 
 ## Development vs production deployment
 
