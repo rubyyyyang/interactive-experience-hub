@@ -519,7 +519,7 @@ function measureWarmCachePath(compressedPayload, originalBundle) {
 
     // Step 4: Gzip decompress
     const t4 = Date.now();
-    const decompressed = Utilities.ungzip(Utilities.newBlob(compressedBytes));
+    const decompressed = Utilities.ungzip(Utilities.newBlob(compressedBytes, 'application/gzip'));
     const json = decompressed.getDataAsString();
     timings.decompress = Date.now() - t4;
 
@@ -548,10 +548,21 @@ function measureWarmCachePath(compressedPayload, originalBundle) {
         verificationErrors.push(`index length: ${reconstructed.index.length} vs ${originalBundle.index.length}`);
       }
 
-      // Check first 5 record IDs
+      // Check full record contents for first 5 records
       for (let i = 0; i < Math.min(5, reconstructed.index.length, originalBundle.index.length); i++) {
-        if (reconstructed.index[i].recordId !== originalBundle.index[i].recordId) {
-          verificationErrors.push(`recordId[${i}]: ${reconstructed.index[i].recordId} vs ${originalBundle.index[i].recordId}`);
+        const origRecord = originalBundle.index[i];
+        const reconRecord = reconstructed.index[i];
+
+        if (origRecord.recordId !== reconRecord.recordId) {
+          verificationErrors.push(`recordId[${i}]: ${reconRecord.recordId} vs ${origRecord.recordId}`);
+          break;
+        }
+
+        // Compare full record contents (all fields)
+        const origStr = JSON.stringify(origRecord);
+        const reconStr = JSON.stringify(reconRecord);
+        if (origStr !== reconStr) {
+          verificationErrors.push(`record[${i}] content mismatch (recordId: ${origRecord.recordId})`);
           break;
         }
       }

@@ -48,13 +48,19 @@ global.PropertiesService = {
 };
 
 global.Utilities = {
-  newBlob: (content, mimeType, charset) => ({
-    getBytes: () => {
-      const str = typeof content === 'string' ? content : JSON.stringify(content);
-      return { length: Buffer.byteLength(str, 'utf-8') };
-    },
-    getDataAsString: () => typeof content === 'string' ? content : JSON.stringify(content)
-  }),
+  newBlob: (content, mimeType, charset) => {
+    // Enforce content type requirement for ungzip operations
+    if (!mimeType) {
+      throw new Error('Blob object must have non-null content type for this operation.');
+    }
+    return {
+      getBytes: () => {
+        const str = typeof content === 'string' ? content : JSON.stringify(content);
+        return { length: Buffer.byteLength(str, 'utf-8') };
+      },
+      getDataAsString: () => typeof content === 'string' ? content : JSON.stringify(content)
+    };
+  },
   gzip: (blob) => ({
     getBytes: () => ({ length: 1000 }) // Mock compressed size
   }),
@@ -271,6 +277,29 @@ test('Chunk size is 92160 bytes', () => {
 
   if (actualKB !== expectedKB) {
     throw new Error(`Expected ${expectedKB}KB, got ${actualKB}KB`);
+  }
+});
+
+// Test 7: Blob content type enforcement for ungzip
+test('newBlob enforces content type for ungzip', () => {
+  // Should succeed with content type
+  const blobWithType = Utilities.newBlob([1, 2, 3], 'application/gzip');
+  if (!blobWithType) {
+    throw new Error('newBlob with content type should succeed');
+  }
+
+  // Should fail without content type
+  let errorThrown = false;
+  try {
+    Utilities.newBlob([1, 2, 3]);
+  } catch (e) {
+    if (e.message.includes('non-null content type')) {
+      errorThrown = true;
+    }
+  }
+
+  if (!errorThrown) {
+    throw new Error('newBlob without content type should throw error');
   }
 });
 
