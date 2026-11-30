@@ -129,8 +129,9 @@ const compactBundleMatch = discoveryCode.match(/function compactBundle_\(bundle\
 const reconstructBundleMatch = discoveryCode.match(/function reconstructBundle_\(compact\) \{[\s\S]*?\n\}/);
 const readCacheMatch = discoveryCode.match(/function readCompactIndexCache_\(versionKey\) \{[\s\S]*?\n\}/);
 const writeCacheMatch = discoveryCode.match(/function writeCompactIndexCache_\(versionKey, bundle\) \{[\s\S]*?\n\}/);
+const dateBoundaryTTLMatch = discoveryCode.match(/function calculateDateBoundaryTTL_\(\) \{[\s\S]*?\n\}/);
 
-if (!compactBundleMatch || !reconstructBundleMatch || !readCacheMatch || !writeCacheMatch) {
+if (!compactBundleMatch || !reconstructBundleMatch || !readCacheMatch || !writeCacheMatch || !dateBoundaryTTLMatch) {
   console.error('✗ Failed to extract production cache functions from DiscoveryWebApp.js');
   process.exit(1);
 }
@@ -149,6 +150,7 @@ eval(compactBundleMatch[0]);
 eval(reconstructBundleMatch[0]);
 eval(readCacheMatch[0]);
 eval(writeCacheMatch[0]);
+eval(dateBoundaryTTLMatch[0]);
 
 console.log('=== INDEX CACHE TESTS (Production Functions) ===\n');
 
