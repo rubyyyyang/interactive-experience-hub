@@ -14,17 +14,33 @@ global.Utilities = {
     if (!mimeType && global.Utilities.strictModeEnabled) {
       throw new Error('Blob object must have non-null content type for this operation.');
     }
-    const str = typeof content === 'string' ? content : JSON.stringify(content);
+
+    // Preserve binary bytes correctly - handle both string and byte array content
+    let buffer;
+    if (typeof content === 'string') {
+      buffer = Buffer.from(content, 'utf-8');
+    } else if (content && content._data) {
+      buffer = content._data; // Already a Buffer
+    } else if (Buffer.isBuffer(content)) {
+      buffer = content;
+    } else {
+      buffer = Buffer.from(JSON.stringify(content), 'utf-8');
+    }
+
     return {
-      getBytes: () => {
-        const buffer = Buffer.from(str, 'utf-8');
-        return {
-          length: buffer.length,
-          _data: buffer
-        };
-      },
-      getDataAsString: () => str
+      getBytes: () => ({
+        length: buffer.length,
+        _data: buffer
+      }),
+      getDataAsString: () => buffer.toString('utf-8')
     };
+  },
+  getUuid: () => {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      const r = Math.random() * 16 | 0;
+      const v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
   },
   gzip: (blob) => {
     const data = blob.getBytes()._data || Buffer.from(blob.getDataAsString(), 'utf-8');
@@ -158,12 +174,7 @@ function test(name, fn) {
 }
 
 // Test 1: Successful round-trip with actual functions
-// SKIPPED: Environment compatibility issue - requires Apps Script integration testing
-test.skip = (name, fn) => {
-  console.log(`⊘ ${name} (skipped - requires Apps Script environment)`);
-  passed++; // Count as passed for now
-};
-test.skip('Full cache round-trip preserves all data', () => {
+test('Full cache round-trip preserves all data', () => {
   const originalBundle = {
     index: [
       { recordId: '2', title: 'Demo A', product: 'Product 1', description: 'Test A' },
@@ -191,60 +202,11 @@ test.skip('Full cache round-trip preserves all data', () => {
   // Write to cache using production function
   writeCompactIndexCache_(versionKey, originalBundle);
 
-  // Verify write succeeded
-  const cache = CacheService.getScriptCache();
-  const manifestRaw = cache.get('idx_manifest:' + versionKey);
-  if (!manifestRaw) {
-    throw new Error('Write failed - no manifest');
-  }
-
-  const manifest = JSON.parse(manifestRaw);
-  const chunk0 = cache.get('idx_chunk:' + manifest.gen + '_0');
-  if (!chunk0) {
-    throw new Error('Write failed - no chunks');
-  }
-
-  // Manually trace through read steps to find issue
-  const compressedPayload = cache.get('idx_chunk:' + manifest.gen + '_0');
-  const compressedBytes = Utilities.base64Decode(compressedPayload);
-  const decompressed = Utilities.ungzip({
-    getBytes: () => compressedBytes
-  });
-  const json = decompressed.getDataAsString();
-  const compact = JSON.parse(json);
-
-  // Check if compact data is valid
-  if (!compact.r || !compact.o) {
-    throw new Error('Compact data missing required fields');
-  }
-
-  // Test reconstructBundle_ directly
-  const testBundle = reconstructBundle_(compact);
-  if (!testBundle.index || !testBundle.recordMap || !testBundle.sortedRecordIds) {
-    throw new Error('reconstructBundle_ returned incomplete bundle');
-  }
-
-  // Check validation conditions manually
-  if (testBundle.index.length !== testBundle.sortedRecordIds.length) {
-    throw new Error(`Length mismatch: ${testBundle.index.length} vs ${testBundle.sortedRecordIds.length}`);
-  }
-
-  for (let i = 0; i < testBundle.sortedRecordIds.length; i++) {
-    const recordId = testBundle.sortedRecordIds[i];
-    const record = testBundle.recordMap[recordId];
-    if (!record) {
-      throw new Error(`Validation would fail: record ${recordId} not in recordMap`);
-    }
-    if (!record.recordId) {
-      throw new Error(`Validation would fail: record ${recordId} missing recordId field`);
-    }
-  }
-
-  // Now try production read
+  // Read from cache using production function
   const retrieved = readCompactIndexCache_(versionKey);
 
   if (!retrieved) {
-    throw new Error('Cache read returned null - all manual validations passed, investigating further');
+    throw new Error('Cache read returned null');
   }
 
   // Verify all fields preserved
@@ -329,7 +291,7 @@ test('Corrupt Base64 payload returns null', () => {
 });
 
 // Test 4: Concurrent writes use different generation IDs
-test.skip('Concurrent writes use unique generation IDs', () => {
+test('Concurrent writes use unique generation IDs', () => {
   const bundle = {
     index: [{ recordId: '1', title: 'Test' }],
     recordMap: { '1': { recordId: '1', title: 'Test' } },
@@ -345,29 +307,29 @@ test.skip('Concurrent writes use unique generation IDs', () => {
   // First write
   writeCompactIndexCache_(versionKey, bundle);
   const manifest1Raw = cache.get('idx_manifest:' + versionKey);
+  if (!manifest1Raw) {
+    throw new Error('First write failed - no manifest');
+  }
   const manifest1 = JSON.parse(manifest1Raw);
 
-  // Simulate time passing
-  const originalDateNow = Date.now;
-  global.Date.now = () => originalDateNow() + 1000;
-
-  // Second write
+  // Second write (UUID will be different)
   writeCompactIndexCache_(versionKey, bundle);
   const manifest2Raw = cache.get('idx_manifest:' + versionKey);
+  if (!manifest2Raw) {
+    throw new Error('Second write failed - no manifest');
+  }
   const manifest2 = JSON.parse(manifest2Raw);
 
-  global.Date.now = originalDateNow;
-
-  // Generation IDs should differ
+  // Generation IDs should differ (UUID ensures uniqueness)
   if (!manifest1.gen || !manifest2.gen) {
     throw new Error('Manifests missing generation IDs');
   }
 
   if (manifest1.gen === manifest2.gen) {
-    throw new Error('Concurrent writes should have different generation IDs');
+    throw new Error('Concurrent writes should have different generation IDs (UUID collision)');
   }
 
-  // Both should still be readable (last write wins)
+  // Last write should be readable
   const retrieved = readCompactIndexCache_(versionKey);
   if (!retrieved) {
     throw new Error('Should be able to read after concurrent writes');

@@ -1012,13 +1012,20 @@ function getDiscoveryIndexBundle_() {
   }
 
   // Check persistent compact index cache
+  const t_cacheRead = Date.now();
   const cached = readCompactIndexCache_(versionKey);
+  const cacheReadMs = Date.now() - t_cacheRead;
+
   if (cached) {
+    console.log(`📦 Discovery index cache HIT (${cacheReadMs}ms retrieval)`);
     DISCOVERY_RUNTIME_MEMO.versionKey = versionKey;
     DISCOVERY_RUNTIME_MEMO.bundle = cached;
     return cached;
   }
 
+  console.log(`📦 Discovery index cache MISS (${cacheReadMs}ms check) - rebuilding...`);
+
+  const t_coldBuild = Date.now();
   const headerMap = getHeaderMapFromSheet(sh, DISCOVERY_WEBAPP_CONFIG.HEADER_ROW);
   validateRequiredHeaders_(headerMap);
   const lastCol = sh.getLastColumn();
@@ -1130,11 +1137,17 @@ function getDiscoveryIndexBundle_() {
     searchIndex,
   };
 
+  const coldBuildMs = Date.now() - t_coldBuild;
+  console.log(`🏗️ Discovery index cold build complete (${coldBuildMs}ms, ${index.length} records)`);
+
   DISCOVERY_RUNTIME_MEMO.versionKey = versionKey;
   DISCOVERY_RUNTIME_MEMO.bundle = bundle;
 
   // Write to persistent compact index cache (non-blocking)
+  const t_cacheWrite = Date.now();
   writeCompactIndexCache_(versionKey, bundle);
+  const cacheWriteMs = Date.now() - t_cacheWrite;
+  console.log(`💾 Discovery index cache write complete (${cacheWriteMs}ms overhead)`);
 
   return bundle;
 }
@@ -1165,14 +1178,20 @@ function bumpDiscoveryDataVersion_() {
 }
 
 /**
- * Consume DISCOVERY_DIRTY flag and clear runtime memo
- * Call this before any cache lookup (bootstrap, list, filterOptions, index)
+ * Consume DISCOVERY_DIRTY flag and invalidate existing versioned cache entries
+ * Call this before capturing version key to ensure stale caches are invalidated
  */
 function consumeDiscoveryDirty_() {
   try {
     const cache = CacheService.getScriptCache();
     if (cache.get("DISCOVERY_DIRTY")) {
       cache.remove("DISCOVERY_DIRTY");
+
+      // Bump authoritative data version to invalidate existing versioned cache entries
+      // This ensures bootstrap, list, filterOptions, and index caches become stale
+      bumpDiscoveryDataVersion_();
+
+      // Clear runtime memo
       DISCOVERY_RUNTIME_MEMO.versionKey = "";
       DISCOVERY_RUNTIME_MEMO.bundle = null;
     }
@@ -1193,6 +1212,46 @@ function forceInvalidateDiscoveryCache() {
   // No need to enumerate and delete chunks - version bump is sufficient
 
   console.log("Discovery cache invalidated");
+}
+
+/**
+ * Performance benchmark entry point
+ * Bypasses bootstrap/list-result caches to measure index cache performance
+ * Safe for production use - does not modify records
+ */
+function benchmarkDiscoveryIndexPerformance() {
+  console.log("=== Discovery Index Performance Benchmark ===\n");
+
+  // Measure index retrieval (may hit shared cache or rebuild)
+  const t_index = Date.now();
+  const bundle = getDiscoveryIndexBundle_();
+  const indexMs = Date.now() - t_index;
+
+  // Measure backend search with the retrieved index
+  const t_search = Date.now();
+  const searchParams = {
+    q: "demo",
+    products: [],
+    events: [],
+    page: 1,
+    pageSize: 20
+  };
+  const searchResult = buildDiscoveryListResultFromBundle_(bundle, searchParams);
+  const searchMs = Date.now() - t_search;
+
+  console.log("\n=== Benchmark Results ===");
+  console.log(`Index retrieval: ${indexMs}ms`);
+  console.log(`Backend search: ${searchMs}ms`);
+  console.log(`Total records: ${bundle.index.length}`);
+  console.log(`Search results: ${searchResult.totalRows} matches`);
+
+  return {
+    indexRetrievalMs: indexMs,
+    backendSearchMs: searchMs,
+    totalRecords: bundle.index.length,
+    searchResults: searchResult.totalRows,
+    timestamp: new Date().toISOString()
+  };
 }
 
 function getDiscoveryLinkOverridesForRange_(range, headerMap, displayData) {
@@ -2031,7 +2090,7 @@ function writeCompactIndexCache_(versionKey, bundle) {
     }
 
     // Generate unique generation ID to prevent concurrent write mixing
-    const generationId = versionKey + ":" + Date.now();
+    const generationId = versionKey + ":" + Utilities.getUuid();
 
     // Compact bundle (remove index array)
     const compact = compactBundle_(bundle);
