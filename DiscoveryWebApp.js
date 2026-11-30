@@ -1009,8 +1009,18 @@ function getDiscoveryIndexBundle_() {
       DISCOVERY_RUNTIME_MEMO.bundle = null;
     }
   } catch (err) {}
+
+  // Check runtime memo first (execution-scoped cache)
   if (DISCOVERY_RUNTIME_MEMO.versionKey === versionKey && DISCOVERY_RUNTIME_MEMO.bundle) {
     return DISCOVERY_RUNTIME_MEMO.bundle;
+  }
+
+  // Check persistent compact index cache
+  const cached = readCompactIndexCache_(versionKey);
+  if (cached) {
+    DISCOVERY_RUNTIME_MEMO.versionKey = versionKey;
+    DISCOVERY_RUNTIME_MEMO.bundle = cached;
+    return cached;
   }
 
   const headerMap = getHeaderMapFromSheet(sh, DISCOVERY_WEBAPP_CONFIG.HEADER_ROW);
@@ -1126,6 +1136,10 @@ function getDiscoveryIndexBundle_() {
 
   DISCOVERY_RUNTIME_MEMO.versionKey = versionKey;
   DISCOVERY_RUNTIME_MEMO.bundle = bundle;
+
+  // Write to persistent compact index cache (non-blocking)
+  writeCompactIndexCache_(versionKey, bundle);
+
   return bundle;
 }
 
@@ -1156,9 +1170,15 @@ function bumpDiscoveryDataVersion_() {
 
 function forceInvalidateDiscoveryCache() {
   bumpDiscoveryDataVersion_();
-  try { CacheService.getScriptCache().remove("DISCOVERY_DIRTY"); } catch (_) {}
+  try {
+    CacheService.getScriptCache().remove("DISCOVERY_DIRTY");
+  } catch (_) {}
   DISCOVERY_RUNTIME_MEMO.versionKey = "";
   DISCOVERY_RUNTIME_MEMO.bundle = null;
+
+  // Note: Compact index cache auto-invalidates via version key mismatch
+  // No need to enumerate and delete chunks - version bump is sufficient
+
   console.log("Discovery cache invalidated");
 }
 
@@ -1865,5 +1885,159 @@ function testEmailSending() {
   } catch (error) {
     console.error("❌ Email sending test failed:", error);
     return { success: false, error: error.toString(), message: "Email sending failed - check permissions" };
+  }
+}
+
+/**
+ * Compact Index Cache - Strategy B Implementation
+ * Caches recordMap + facetMaps + sortedRecordIds + searchIndex
+ * Reconstructs index array on retrieval
+ */
+
+const COMPACT_CACHE_MANIFEST_SCHEMA = 1;
+const COMPACT_CACHE_TTL_SECONDS = 300; // 5 minutes
+const COMPACT_CACHE_CHUNK_SIZE = 92160; // 90KB in bytes
+
+/**
+ * Compact bundle by removing redundant index array
+ */
+function compactBundle_(bundle) {
+  return {
+    r: bundle.recordMap,
+    f: bundle.facetMaps,
+    s: bundle.searchIndex,
+    o: bundle.sortedRecordIds
+  };
+}
+
+/**
+ * Reconstruct full bundle from compact format
+ */
+function reconstructBundle_(compact) {
+  return {
+    index: compact.o.map(function(id) { return compact.r[id]; }),
+    recordMap: compact.r,
+    facetMaps: compact.f,
+    sortedRecordIds: compact.o,
+    searchIndex: compact.s
+  };
+}
+
+/**
+ * Read compact index cache
+ * Returns full bundle or null on any failure
+ */
+function readCompactIndexCache_(versionKey) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const manifestKey = "idx_manifest:" + versionKey;
+
+    // Read and validate manifest
+    const manifestRaw = cache.get(manifestKey);
+    if (!manifestRaw) return null;
+
+    const manifest = JSON.parse(manifestRaw);
+    if (!manifest || manifest.schema !== COMPACT_CACHE_MANIFEST_SCHEMA) return null;
+    if (manifest.v !== versionKey) return null;
+    if (!manifest.chunks || manifest.chunks < 1) return null;
+
+    // Read all chunks with missing chunk detection
+    const chunks = [];
+    const missingChunks = [];
+    for (var i = 0; i < manifest.chunks; i++) {
+      const chunkKey = "idx_chunk:" + versionKey + "_" + i;
+      const chunk = cache.get(chunkKey);
+      if (!chunk) {
+        missingChunks.push(i);
+      }
+      chunks.push(chunk || "");
+    }
+
+    // Fail if any chunks missing
+    if (missingChunks.length > 0) {
+      return null;
+    }
+
+    // Reassemble compressed payload
+    const compressedPayload = chunks.join("");
+    if (!compressedPayload) return null;
+
+    // Base64 decode
+    const compressedBytes = Utilities.base64Decode(compressedPayload);
+
+    // Gzip decompress
+    const decompressed = Utilities.ungzip(Utilities.newBlob(compressedBytes, 'application/gzip'));
+    const json = decompressed.getDataAsString();
+
+    // JSON parse
+    const compact = JSON.parse(json);
+    if (!compact || !compact.r || !compact.f || !compact.s || !compact.o) {
+      return null;
+    }
+
+    // Reconstruct full bundle
+    const bundle = reconstructBundle_(compact);
+
+    // Validate reconstruction
+    if (!bundle.index || bundle.index.length !== bundle.sortedRecordIds.length) {
+      return null;
+    }
+
+    return bundle;
+
+  } catch (e) {
+    // All failures fall back to index rebuild
+    return null;
+  }
+}
+
+/**
+ * Write compact index cache
+ * Suppresses all errors (write failures don't break read path)
+ */
+function writeCompactIndexCache_(versionKey, bundle) {
+  try {
+    const cache = CacheService.getScriptCache();
+
+    // Check if version changed during build (skip write if stale)
+    const sh = getMasterSheet_();
+    const currentVersion = getDiscoverySheetVersion_(sh);
+    if (currentVersion !== versionKey) {
+      return; // Skip write - data changed during build
+    }
+
+    // Compact bundle (remove index array)
+    const compact = compactBundle_(bundle);
+
+    // Serialize and compress
+    const json = JSON.stringify(compact);
+    const compressed = Utilities.gzip(Utilities.newBlob(json, 'text/plain', 'UTF-8'));
+    const compressedPayload = Utilities.base64Encode(compressed.getBytes());
+
+    // Calculate chunk count
+    const payloadBytes = Utilities.newBlob(compressedPayload, 'text/plain', 'UTF-8').getBytes().length;
+    const chunksNeeded = Math.ceil(payloadBytes / COMPACT_CACHE_CHUNK_SIZE);
+
+    // Write all chunks BEFORE publishing manifest
+    for (var i = 0; i < chunksNeeded; i++) {
+      const start = i * COMPACT_CACHE_CHUNK_SIZE;
+      const end = Math.min(start + COMPACT_CACHE_CHUNK_SIZE, compressedPayload.length);
+      const chunk = compressedPayload.substring(start, end);
+      const chunkKey = "idx_chunk:" + versionKey + "_" + i;
+      cache.put(chunkKey, chunk, COMPACT_CACHE_TTL_SECONDS);
+    }
+
+    // Publish manifest AFTER all chunks written (atomic publication)
+    const manifest = {
+      v: versionKey,
+      chunks: chunksNeeded,
+      ts: Date.now(),
+      schema: COMPACT_CACHE_MANIFEST_SCHEMA
+    };
+    const manifestKey = "idx_manifest:" + versionKey;
+    cache.put(manifestKey, JSON.stringify(manifest), COMPACT_CACHE_TTL_SECONDS);
+
+  } catch (e) {
+    // Suppress all errors - cache write failures don't break read path
   }
 }

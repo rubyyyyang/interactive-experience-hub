@@ -533,6 +533,15 @@ function syncAllTimeMetricsToRequestMaster() {
 
   SpreadsheetApp.flush();
 
+  // Invalidate Discovery cache (all-time metrics sync modifies Request_Master)
+  if (typeof bumpDiscoveryDataVersion_ === "function") {
+    try {
+      bumpDiscoveryDataVersion_();
+    } catch (error) {
+      // Suppress error - cache invalidation failure doesn't break metrics sync
+    }
+  }
+
   var duplicateCount =
     Object.keys(duplicateRequestNumbers).length;
 
