@@ -1192,13 +1192,24 @@ Shared via The Interact Hub`;
 
       function addCampaignTracking(url, tdp) {
         if (!url || !tdp) return url;
-        
+
         const campaignId = TDP_CAMPAIGN_MAP[tdp];
         if (!campaignId) return url;
-        
+
         // Add intcmp parameter to URL
         const separator = url.includes('?') ? '&' : '?';
         return `${url}${separator}intcmp=${campaignId}`;
+      }
+
+      function removeIntcmpParam(url) {
+        if (!url) return url;
+        try {
+          const parsed = new URL(url);
+          parsed.searchParams.delete('intcmp');
+          return parsed.toString();
+        } catch (e) {
+          return url;
+        }
       }
 
       function getFirstParagraph_(text) {
@@ -2933,10 +2944,10 @@ function renderDrawerLink(label, url, actionLabel, recordId){
             const validEditLink = hasEditableSource(rec) ? getEditLink(rec) : '';
             const showCreationLink = !!(validEditLink && isValidArcadeEditLink(validEditLink));
 
-            // Compare URLs without campaign tracking to avoid showing duplicate destinations
-            const primaryUrlBase = primaryUrl ? primaryUrl.split('?')[0] : '';
-            const productionUrlBase = rec.productionLink ? rec.productionLink.split('?')[0] : '';
-            const isProductionDistinct = productionUrlBase && productionUrlBase !== primaryUrlBase;
+            // Compare URLs without intcmp campaign parameter to avoid showing duplicate destinations
+            const primaryUrlNormalized = removeIntcmpParam(primaryUrl);
+            const productionUrlNormalized = removeIntcmpParam(rec.productionLink);
+            const isProductionDistinct = productionUrlNormalized && productionUrlNormalized !== primaryUrlNormalized;
 
             const sourceLinks = [];
 
