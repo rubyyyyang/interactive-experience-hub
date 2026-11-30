@@ -2927,7 +2927,7 @@ function renderDrawerLink(label, url, actionLabel, recordId){
                     + (rec.productionLink ? renderDrawerLink("Production Link", rec.productionLink) : '')
                     + (rec.productionLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The published version of this demo, embedded on the demo page.</p>' : '')
                     + (showCreationLink ? renderDrawerLink("Creation Link", validEditLink, "Edit in Arcade") : '')
-                    + (showCreationLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The editable source in Arcade. Changes here won\\'t appear on the live demo page automatically. To publish updates, submit a new version through the creator intake form or contact the team at interactive-experiences@redhat.com.</p>' : '')
+                    + (showCreationLink ? '<p style="font-size:12px; color:var(--text-muted); margin:4px 0 0 0;">The editable source in Arcade. Changes here will not appear on the live demo page automatically. To publish updates, submit a new version through the creator intake form or contact the team at interactive-experiences@redhat.com.</p>' : '')
                 }
               </div>
             ` : '';
