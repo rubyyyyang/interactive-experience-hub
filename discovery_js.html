@@ -2826,11 +2826,11 @@ function renderDrawerLink(label, url, actionLabel, recordId){
         // Product on separate line
         const normalizedProduct = normalizeProductDisplay(rec.product);
         const productLine = normalizedProduct
-          ? `<div style="margin-top:8px;font-size:13px;font-weight:500;color:var(--text);line-height:1.4;">${escapeHtml(normalizedProduct)}</div>`
+          ? `<div style="font-size:13px;font-weight:500;color:var(--text);line-height:1.4;">${escapeHtml(normalizedProduct)}</div>`
           : '';
 
         document.getElementById("drawerMeta").innerHTML = `
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             ${metaItems.join('')}
           </div>
           ${productLine}
