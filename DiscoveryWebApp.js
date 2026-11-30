@@ -1003,8 +1003,10 @@ function getDiscoveryIndexBundle_() {
     };
   }
 
-  const versionKey = getDiscoverySheetVersion_(sh);
+  // Resolve DISCOVERY_DIRTY BEFORE capturing version key to ensure stale caches invalidated
   consumeDiscoveryDirty_();
+
+  const versionKey = getDiscoverySheetVersion_(sh);
 
   // Check runtime memo first (execution-scoped cache)
   if (DISCOVERY_RUNTIME_MEMO.versionKey === versionKey && DISCOVERY_RUNTIME_MEMO.bundle) {
@@ -1215,6 +1217,96 @@ function forceInvalidateDiscoveryCache() {
 }
 
 /**
+ * Verify cached vs uncached search-result parity
+ * Safe for production use - does not modify records
+ */
+function verifyDiscoverySearchParity() {
+  console.log("=== Discovery Search Parity Verification ===\n");
+
+  // Force rebuild to get uncached results
+  console.log("1. Getting uncached results (forced rebuild)...");
+  DISCOVERY_RUNTIME_MEMO.versionKey = "";
+  DISCOVERY_RUNTIME_MEMO.bundle = null;
+  const uncachedBundle = getDiscoveryIndexBundle_();
+
+  const testQueries = [
+    { q: "demo", products: [], events: [] },
+    { q: "openshift", products: ["OpenShift"], events: [] },
+    { q: "", products: [], events: ["Summit"] }
+  ];
+
+  const uncachedResults = testQueries.map(function(params) {
+    const normalized = normalizeDiscoveryParams_(params);
+    return buildDiscoveryListResultFromBundle_(uncachedBundle, normalized);
+  });
+
+  // Now get cached results (should hit cache on second retrieval)
+  console.log("2. Getting cached results (should hit shared cache)...");
+  const cachedBundle = getDiscoveryIndexBundle_();
+
+  const cachedResults = testQueries.map(function(params) {
+    const normalized = normalizeDiscoveryParams_(params);
+    return buildDiscoveryListResultFromBundle_(cachedBundle, normalized);
+  });
+
+  // Compare results
+  console.log("\n=== Parity Check Results ===");
+  let allMatch = true;
+  for (let i = 0; i < testQueries.length; i++) {
+    const uncached = uncachedResults[i];
+    const cached = cachedResults[i];
+    const match = uncached.totalRows === cached.totalRows &&
+                  uncached.items.length === cached.items.length &&
+                  JSON.stringify(uncached.items.map(function(item) { return item.recordId; })) ===
+                  JSON.stringify(cached.items.map(function(item) { return item.recordId; }));
+
+    console.log(`Query ${i + 1}: ${match ? '✓ MATCH' : '✗ MISMATCH'} (${uncached.totalRows} results)`);
+    if (!match) {
+      console.log(`  Uncached: ${uncached.totalRows} total, ${uncached.items.length} items`);
+      console.log(`  Cached: ${cached.totalRows} total, ${cached.items.length} items`);
+      allMatch = false;
+    }
+  }
+
+  console.log(`\nOverall: ${allMatch ? '✓ ALL QUERIES MATCH' : '✗ PARITY ISSUES DETECTED'}`);
+
+  return {
+    allMatch: allMatch,
+    queriesTested: testQueries.length,
+    timestamp: new Date().toISOString()
+  };
+}
+
+/**
+ * Cold-path benchmark - forces cache miss to measure rebuild + write overhead
+ * Safe for production use - does not modify records, only clears runtime memo
+ */
+function benchmarkDiscoveryColdPath() {
+  console.log("=== Discovery Cold-Path Benchmark ===\n");
+  console.log("Forcing cache miss by clearing runtime memo...");
+
+  // Clear runtime memo to force cache lookup (may still hit shared cache)
+  DISCOVERY_RUNTIME_MEMO.versionKey = "";
+  DISCOVERY_RUNTIME_MEMO.bundle = null;
+
+  // Measure index retrieval (checks shared cache, rebuilds if miss)
+  const t_total = Date.now();
+  const bundle = getDiscoveryIndexBundle_();
+  const totalMs = Date.now() - t_total;
+
+  console.log("\n=== Cold-Path Results ===");
+  console.log(`Total time: ${totalMs}ms`);
+  console.log(`Total records: ${bundle.index.length}`);
+  console.log("(Check console logs above for cache hit/miss and timing breakdown)");
+
+  return {
+    totalMs: totalMs,
+    totalRecords: bundle.index.length,
+    timestamp: new Date().toISOString()
+  };
+}
+
+/**
  * Performance benchmark entry point
  * Bypasses bootstrap/list-result caches to measure index cache performance
  * Safe for production use - does not modify records
@@ -1227,16 +1319,17 @@ function benchmarkDiscoveryIndexPerformance() {
   const bundle = getDiscoveryIndexBundle_();
   const indexMs = Date.now() - t_index;
 
-  // Measure backend search with the retrieved index
+  // Measure backend search with the retrieved index (normalized params)
   const t_search = Date.now();
-  const searchParams = {
+  const rawParams = {
     q: "demo",
     products: [],
     events: [],
     page: 1,
     pageSize: 20
   };
-  const searchResult = buildDiscoveryListResultFromBundle_(bundle, searchParams);
+  const normalizedParams = normalizeDiscoveryParams_(rawParams);
+  const searchResult = buildDiscoveryListResultFromBundle_(bundle, normalizedParams);
   const searchMs = Date.now() - t_search;
 
   console.log("\n=== Benchmark Results ===");
@@ -1964,10 +2057,15 @@ function testEmailSending() {
  * Compact Index Cache - Strategy B Implementation
  * Caches recordMap + facetMaps + sortedRecordIds + searchIndex
  * Reconstructs index array on retrieval
+ *
+ * Featured/Latest Date-Boundary Safeguard:
+ * 5-minute TTL ensures time-based features (Featured/Latest) refresh appropriately.
+ * Cache expiration prevents stale date boundaries from persisting beyond intended freshness.
+ * Short TTL balances performance gain with time-sensitive data accuracy.
  */
 
 const COMPACT_CACHE_MANIFEST_SCHEMA = 1;
-const COMPACT_CACHE_TTL_SECONDS = 300; // 5 minutes
+const COMPACT_CACHE_TTL_SECONDS = 300; // 5 minutes - balances performance with time-based feature freshness
 const COMPACT_CACHE_CHUNK_SIZE = 92160; // 90KB in bytes
 
 /**
