@@ -1719,8 +1719,10 @@ async function copyText(text){
 
       function renderTopFilters(filterOptions){
         FILTER_DEFS.forEach(def => {
+          const slot = getCachedElement(`filter-slot-${def.key}`);
+          if (!slot) return; // Skip if UI slot doesn't exist (e.g., formats hidden from More filters)
           const html = renderSingleFilter(def, filterOptions[def.key] || []);
-          getCachedElement(`filter-slot-${def.key}`).innerHTML = html;
+          slot.innerHTML = html;
         });
         // Sync visual states after rendering filters
         updateQuickFilterVisuals();
@@ -2078,10 +2080,10 @@ async function copyText(text){
         const isCollapsed = panel.classList.contains('collapsed');
         if (isCollapsed) {
           panel.classList.remove('collapsed');
-          if (btn) btn.textContent = 'Fewer filters';
+          if (btn) btn.setAttribute('aria-expanded', 'true');
         } else {
           panel.classList.add('collapsed');
-          if (btn) btn.textContent = 'More filters';
+          if (btn) btn.setAttribute('aria-expanded', 'false');
         }
       }
 
@@ -2149,8 +2151,16 @@ async function copyText(text){
       function browseByExperience(type) {
         const startTime = performance.now();
 
-        // Only update format filter, preserve search and other filters
-        if (type === 'all') {
+        // Determine current state to support toggle behavior
+        const currentFormats = filterState.formats || [];
+        const isCurrentlySelected = (type !== 'all' && currentFormats.length === 1 && currentFormats[0] === type);
+
+        // Toggle behavior: clicking already-selected type deselects it and returns to All Experiences
+        // Otherwise, set the clicked type (preserving search and other filters)
+        if (isCurrentlySelected) {
+          filterState.formats = [];
+          type = 'all'; // Update visual target
+        } else if (type === 'all') {
           filterState.formats = [];
         } else {
           filterState.formats = [type];
