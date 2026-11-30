@@ -149,7 +149,9 @@ function getDiscoveryBootstrap() {
       initial: buildDiscoveryListResultFromBundle_(bundle, normalized),
       filterOptions: buildDiscoveryFilterOptionsFromBundle_(bundle),
     };
-    putScriptCacheJson_(cacheKey, dataPayload, DISCOVERY_WEBAPP_CONFIG.INDEX_CACHE_SECONDS);
+    // Use date-boundary TTL to prevent extending stale Featured/Latest
+    const ttl = calculateDateBoundaryTTL_();
+    putScriptCacheJson_(cacheKey, dataPayload, ttl);
   }
 
   return {
@@ -267,7 +269,9 @@ function listDiscoveryPage_(params) {
   if (cached) return cached;
 
   const result = buildDiscoveryListResultFromBundle_(getDiscoveryIndexBundle_(), normalized);
-  putScriptCacheJson_(cacheKey, result, DISCOVERY_WEBAPP_CONFIG.LIST_CACHE_SECONDS);
+  // Use date-boundary TTL to prevent extending stale Featured/Latest
+  const ttl = calculateDateBoundaryTTL_();
+  putScriptCacheJson_(cacheKey, result, ttl);
   return result;
 }
 
@@ -723,7 +727,9 @@ function getDiscoveryFilterOptions_(bundleOpt) {
 
   const bundle = bundleOpt || getDiscoveryIndexBundle_();
   const result = buildDiscoveryFilterOptionsFromBundle_(bundle);
-  putScriptCacheJson_(cacheKey, result, DISCOVERY_WEBAPP_CONFIG.FILTER_OPTIONS_CACHE_SECONDS);
+  // Use date-boundary TTL to prevent extending stale Featured/Latest
+  const ttl = calculateDateBoundaryTTL_();
+  putScriptCacheJson_(cacheKey, result, ttl);
   return result;
 }
 
@@ -1230,44 +1236,65 @@ function forceInvalidateDiscoveryCache() {
 
 /**
  * Verify cached vs uncached search-result parity
+ * Reads actual serialized cache directly, compares before search mutation
  * Safe for production use - does not modify records
  */
 function verifyDiscoverySearchParity() {
   console.log("=== Discovery Search Parity Verification ===\n");
 
+  // Get version key and clear runtime memo to force cache read
+  const sh = getMasterSheet_();
+  consumeDiscoveryDirty_();
+  const versionKey = getDiscoverySheetVersion_(sh);
+
+  DISCOVERY_RUNTIME_MEMO.versionKey = "";
+  DISCOVERY_RUNTIME_MEMO.bundle = null;
+
+  // Read actual serialized cache directly (not runtime memo)
+  console.log("1. Reading serialized cache directly...");
+  const cachedBundle = readCompactIndexCache_(versionKey);
+
+  if (!cachedBundle) {
+    console.log("✗ CACHE MISS - Cannot verify parity without valid cache");
+    return {
+      allMatch: false,
+      bundleMatch: false,
+      cacheHit: false,
+      queriesTested: 0,
+      timestamp: new Date().toISOString()
+    };
+  }
+
+  console.log(`✓ Cache hit for version ${versionKey}`);
+
+  // Clone cached bundle before search mutation
+  const cachedBundleSnapshot = {
+    recordMap: JSON.parse(JSON.stringify(cachedBundle.recordMap)),
+    facetMaps: JSON.parse(JSON.stringify(cachedBundle.facetMaps)),
+    searchIndex: JSON.parse(JSON.stringify(cachedBundle.searchIndex)),
+    sortedRecordIds: cachedBundle.sortedRecordIds.slice()
+  };
+
   // Force rebuild to get genuinely uncached results
-  console.log("1. Getting uncached results (bypassing all caches)...");
+  console.log("2. Getting uncached results (bypassing all caches)...");
   const uncachedBundle = getDiscoveryIndexBundle_({ bypassCache: true });
 
-  const testQueries = [
-    { q: "demo", products: [], events: [] },
-    { q: "openshift", products: ["OpenShift"], events: [] },
-    { q: "", products: [], events: ["Summit"] }
-  ];
+  // Clone uncached bundle before search mutation
+  const uncachedBundleSnapshot = {
+    recordMap: JSON.parse(JSON.stringify(uncachedBundle.recordMap)),
+    facetMaps: JSON.parse(JSON.stringify(uncachedBundle.facetMaps)),
+    searchIndex: JSON.parse(JSON.stringify(uncachedBundle.searchIndex)),
+    sortedRecordIds: uncachedBundle.sortedRecordIds.slice()
+  };
 
-  const uncachedResults = testQueries.map(function(params) {
-    const normalized = normalizeDiscoveryParams_(params);
-    return buildDiscoveryListResultFromBundle_(uncachedBundle, normalized);
-  });
-
-  // Now get cached results (should hit shared cache)
-  console.log("2. Getting cached results (from shared cache)...");
-  const cachedBundle = getDiscoveryIndexBundle_();
-
-  const cachedResults = testQueries.map(function(params) {
-    const normalized = normalizeDiscoveryParams_(params);
-    return buildDiscoveryListResultFromBundle_(cachedBundle, normalized);
-  });
-
-  // Compare complete record contents and search responses
+  // Compare complete bundles BEFORE search execution
   console.log("\n=== Parity Check Results ===");
   let allMatch = true;
 
-  // First verify complete bundle parity (all records, facets, search index)
-  const bundleMatch = JSON.stringify(uncachedBundle.recordMap) === JSON.stringify(cachedBundle.recordMap) &&
-                      JSON.stringify(uncachedBundle.facetMaps) === JSON.stringify(cachedBundle.facetMaps) &&
-                      JSON.stringify(uncachedBundle.searchIndex) === JSON.stringify(cachedBundle.searchIndex) &&
-                      JSON.stringify(uncachedBundle.sortedRecordIds) === JSON.stringify(cachedBundle.sortedRecordIds);
+  const bundleMatch = JSON.stringify(uncachedBundleSnapshot.recordMap) === JSON.stringify(cachedBundleSnapshot.recordMap) &&
+                      JSON.stringify(uncachedBundleSnapshot.facetMaps) === JSON.stringify(cachedBundleSnapshot.facetMaps) &&
+                      JSON.stringify(uncachedBundleSnapshot.searchIndex) === JSON.stringify(cachedBundleSnapshot.searchIndex) &&
+                      JSON.stringify(uncachedBundleSnapshot.sortedRecordIds) === JSON.stringify(cachedBundleSnapshot.sortedRecordIds);
 
   console.log(`Bundle parity: ${bundleMatch ? '✓ MATCH' : '✗ MISMATCH'}`);
   if (!bundleMatch) {
@@ -1275,23 +1302,33 @@ function verifyDiscoverySearchParity() {
     allMatch = false;
   }
 
-  // Then verify search result parity for each query
+  // Now execute normalized searches and compare responses
+  const testQueries = [
+    { q: "demo", products: [], events: [] },
+    { q: "openshift", products: ["OpenShift"], events: [] },
+    { q: "", products: [], events: ["Summit"] }
+  ];
+
+  console.log("\nSearch result parity:");
   for (let i = 0; i < testQueries.length; i++) {
-    const uncached = uncachedResults[i];
-    const cached = cachedResults[i];
+    const params = testQueries[i];
+    const normalized = normalizeDiscoveryParams_(params);
 
-    // Compare complete response structure (not just counts and IDs)
-    const responseMatch = JSON.stringify(uncached) === JSON.stringify(cached);
+    const uncachedResult = buildDiscoveryListResultFromBundle_(uncachedBundle, normalized);
+    const cachedResult = buildDiscoveryListResultFromBundle_(cachedBundle, normalized);
 
-    console.log(`Query ${i + 1}: ${responseMatch ? '✓ MATCH' : '✗ MISMATCH'} (${uncached.totalRows} results)`);
+    // Compare normalized search responses
+    const responseMatch = JSON.stringify(uncachedResult) === JSON.stringify(cachedResult);
+
+    console.log(`Query ${i + 1}: ${responseMatch ? '✓ MATCH' : '✗ MISMATCH'} (${uncachedResult.totalRows} results)`);
     if (!responseMatch) {
-      console.log(`  Uncached: ${uncached.totalRows} total, ${uncached.items.length} items`);
-      console.log(`  Cached: ${cached.totalRows} total, ${cached.items.length} items`);
+      console.log(`  Uncached: ${uncachedResult.totalRows} total, ${uncachedResult.items.length} items`);
+      console.log(`  Cached: ${cachedResult.totalRows} total, ${cachedResult.items.length} items`);
 
       // Show first record difference if available
-      if (uncached.items.length > 0 && cached.items.length > 0) {
-        const firstUncached = JSON.stringify(uncached.items[0]);
-        const firstCached = JSON.stringify(cached.items[0]);
+      if (uncachedResult.items.length > 0 && cachedResult.items.length > 0) {
+        const firstUncached = JSON.stringify(uncachedResult.items[0]);
+        const firstCached = JSON.stringify(cachedResult.items[0]);
         if (firstUncached !== firstCached) {
           console.log(`  First record differs`);
         }
@@ -1305,6 +1342,7 @@ function verifyDiscoverySearchParity() {
   return {
     allMatch: allMatch,
     bundleMatch: bundleMatch,
+    cacheHit: true,
     queriesTested: testQueries.length,
     timestamp: new Date().toISOString()
   };
