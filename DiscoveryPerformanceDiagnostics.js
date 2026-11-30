@@ -29,9 +29,12 @@ function runDiscoveryPerformanceDiagnostics() {
     recordCount: null,
     sheetRead: null,
     indexConstruction: null,
+    bundleComponents: null,
     serialization: null,
     compression: null,
-    cacheTest: null
+    cacheTest: null,
+    compactRepresentation: null,
+    warmCachePath: null
   };
 
   try {
@@ -42,13 +45,21 @@ function runDiscoveryPerformanceDiagnostics() {
     const indexResult = measureIndexConstruction();
     summary.indexConstruction = {
       timeMs: indexResult.timeMs,
-      recordCount: indexResult.recordCount
+      recordCount: indexResult.recordCount,
+      stages: indexResult.stages
     };
+
+    // Measure bundle component sizes
+    summary.bundleComponents = measureBundleComponents(indexResult.bundle);
 
     // Reuse actual bundle for serialization and compression measurements
     summary.serialization = measureSerialization(indexResult.bundle);
     summary.compression = measureCompression(summary.serialization.json);
     summary.cacheTest = measureCacheRoundTrip(summary.compression.compressedPayload);
+
+    // Measure compact representation and warm cache path
+    summary.compactRepresentation = measureCompactRepresentation(indexResult.bundle);
+    summary.warmCachePath = measureWarmCachePath(summary.compactRepresentation.compressedPayload);
 
     printSummary(summary);
 
@@ -66,7 +77,9 @@ function runDiscoveryPerformanceDiagnostics() {
           indexTimeMs: summary.indexConstruction.timeMs,
           serializedBytes: summary.serialization.bytes,
           compressedBytes: summary.compression.compressedBytes,
-          compressionRatio: summary.compression.ratio
+          compressionRatio: summary.compression.ratio,
+          compactBytes: summary.compactRepresentation ? summary.compactRepresentation.compactBytes : null,
+          warmPathMs: summary.warmCachePath ? summary.warmCachePath.totalMs : null
         })
       );
     } else {
@@ -143,20 +156,118 @@ function measureIndexConstruction() {
   console.log('\n🏗️ Index construction (actual production data)...');
   console.log('  ⚠️ Consumes/removes DISCOVERY_DIRTY cache flag if present');
 
-  const start = Date.now();
-  const bundle = getDiscoveryIndexBundle_();
-  const timeMs = Date.now() - start;
+  // Clear runtime memo to force rebuild with timing
+  if (typeof DISCOVERY_RUNTIME_MEMO !== 'undefined') {
+    DISCOVERY_RUNTIME_MEMO.versionKey = '';
+    DISCOVERY_RUNTIME_MEMO.bundle = null;
+  }
 
-  const recordCount = bundle.index ? bundle.index.length : 0;
+  const stages = {};
+  const totalStart = Date.now();
 
-  console.log(`  Time: ${timeMs}ms`);
+  // Replicate production index building logic with stage timing
+  const sh = getMasterSheet_();
+  const lastRow = sh.getLastRow();
+  const lastCol = sh.getLastColumn();
+
+  if (lastRow <= DISCOVERY_WEBAPP_CONFIG.HEADER_ROW) {
+    return {
+      timeMs: 0,
+      recordCount: 0,
+      stages: {},
+      bundle: { index: [], recordMap: {}, facetMaps: {}, sortedRecordIds: [], searchIndex: {} }
+    };
+  }
+
+  // Stage 1: Sheet reads and header map
+  const t1 = Date.now();
+  const headerMap = getHeaderMapFromSheet(sh, DISCOVERY_WEBAPP_CONFIG.HEADER_ROW);
+  const rowCount = lastRow - DISCOVERY_WEBAPP_CONFIG.HEADER_ROW;
+  const range = sh.getRange(DISCOVERY_WEBAPP_CONFIG.HEADER_ROW + 1, 1, rowCount, lastCol);
+  const data = range.getDisplayValues();
+  stages.sheetRead = Date.now() - t1;
+
+  // Stage 2: Link override extraction
+  const t2 = Date.now();
+  const linkOverridesByRow = getDiscoveryLinkOverridesForRange_(range, headerMap, data);
+  stages.linkOverrides = Date.now() - t2;
+
+  // Stage 3: Build records and filter discoverable
+  const t3 = Date.now();
+  const index = [];
+  const recordMap = {};
+  for (let i = 0; i < data.length; i++) {
+    const rowNumber = DISCOVERY_WEBAPP_CONFIG.HEADER_ROW + 1 + i;
+    const item = buildDiscoveryRecordFromRow_(data[i], rowNumber, headerMap, {
+      linkOverrides: linkOverridesByRow[i] || {}
+    });
+    if (!item.isDiscoverable) continue;
+    index.push(item);
+    recordMap[String(item.recordId)] = item;
+  }
+  stages.recordNormalization = Date.now() - t3;
+
+  // Stage 4: Build facet maps
+  const t4 = Date.now();
+  const facetMaps = {
+    products: {},
+    events: {},
+    tdps: {},
+    marketingPrograms: {},
+    salesTactics: {},
+    creatorNames: {},
+    formats: {}
+  };
+  for (const item of index) {
+    addRecordToFacetMap_(facetMaps.products, item.product, item.recordId);
+    addRecordToFacetMap_(facetMaps.events, item.event, item.recordId);
+    addRecordToFacetMap_(facetMaps.tdps, item.tdp, item.recordId);
+    addRecordToFacetMap_(facetMaps.marketingPrograms, item.marketingProgram, item.recordId);
+    addRecordToFacetMap_(facetMaps.salesTactics, item.salesTactic, item.recordId);
+    addRecordToFacetMap_(facetMaps.creatorNames, item.creatorNameClean, item.recordId);
+    addRecordToFacetMap_(facetMaps.formats, item.format, item.recordId);
+  }
+  stages.facetMaps = Date.now() - t4;
+
+  // Stage 5: Build search index
+  const t5 = Date.now();
+  const searchIndex = { terms: {}, prefixes: {} };
+  for (const item of index) {
+    addRecordToSearchIndex_(searchIndex, item, item.recordId);
+  }
+  stages.searchIndex = Date.now() - t5;
+
+  // Stage 6: Sort index
+  const t6 = Date.now();
+  index.sort(compareDiscoveryItems_);
+  stages.sorting = Date.now() - t6;
+
+  const totalTimeMs = Date.now() - totalStart;
+  const recordCount = index.length;
+
+  console.log(`  Total time: ${totalTimeMs}ms`);
   console.log(`  Records: ${recordCount}`);
-  console.log(`  Per-record: ${recordCount > 0 ? (timeMs / recordCount).toFixed(2) : 'N/A'}ms`);
+  console.log(`  Per-record: ${recordCount > 0 ? (totalTimeMs / recordCount).toFixed(2) : 'N/A'}ms`);
+  console.log(`\n  Stage breakdown:`);
+  console.log(`    Sheet read: ${stages.sheetRead}ms`);
+  console.log(`    Link overrides: ${stages.linkOverrides}ms`);
+  console.log(`    Record normalization: ${stages.recordNormalization}ms`);
+  console.log(`    Facet maps: ${stages.facetMaps}ms`);
+  console.log(`    Search index: ${stages.searchIndex}ms`);
+  console.log(`    Sorting: ${stages.sorting}ms`);
 
-  // Return bundle for reuse in memory (not persisted)
+  const bundle = {
+    index: index,
+    recordMap: recordMap,
+    facetMaps: facetMaps,
+    sortedRecordIds: index.map(item => String(item.recordId)),
+    searchIndex: searchIndex
+  };
+
   return {
-    timeMs: timeMs,
+    timeMs: totalTimeMs,
     recordCount: recordCount,
+    stages: stages,
     bundle: bundle
   };
 }
@@ -244,15 +355,16 @@ function measureCompression(actualJson) {
 }
 
 function measureBundleComponents(bundle) {
-  console.log('\n📊 Bundle component sizes...');
+  console.log('\n📊 Bundle component sizes (UTF-8 bytes)...');
 
   const sizes = {};
-  sizes.index = JSON.stringify(bundle.index).length;
-  sizes.recordMap = JSON.stringify(bundle.recordMap).length;
-  sizes.facetMaps = JSON.stringify(bundle.facetMaps).length;
-  sizes.sortedRecordIds = JSON.stringify(bundle.sortedRecordIds).length;
-  sizes.searchIndex = JSON.stringify(bundle.searchIndex).length;
-  sizes.total = JSON.stringify(bundle).length;
+  // Use UTF-8 byte measurements for accurate size calculation
+  sizes.index = Utilities.newBlob(JSON.stringify(bundle.index), 'text/plain', 'UTF-8').getBytes().length;
+  sizes.recordMap = Utilities.newBlob(JSON.stringify(bundle.recordMap), 'text/plain', 'UTF-8').getBytes().length;
+  sizes.facetMaps = Utilities.newBlob(JSON.stringify(bundle.facetMaps), 'text/plain', 'UTF-8').getBytes().length;
+  sizes.sortedRecordIds = Utilities.newBlob(JSON.stringify(bundle.sortedRecordIds), 'text/plain', 'UTF-8').getBytes().length;
+  sizes.searchIndex = Utilities.newBlob(JSON.stringify(bundle.searchIndex), 'text/plain', 'UTF-8').getBytes().length;
+  sizes.total = Utilities.newBlob(JSON.stringify(bundle), 'text/plain', 'UTF-8').getBytes().length;
 
   const indexKB = (sizes.index / 1024).toFixed(2);
   const recordMapKB = (sizes.recordMap / 1024).toFixed(2);
@@ -308,17 +420,17 @@ function measureCompactRepresentation(bundle) {
     o: bundle.sortedRecordIds
   };
 
-  // Measure sizes
+  // Measure sizes (UTF-8 bytes)
   const t1 = Date.now();
   const compactJson = JSON.stringify(compactBundle);
   const serializeTime = Date.now() - t1;
 
-  const compactSize = compactJson.length;
+  const compactSize = Utilities.newBlob(compactJson, 'text/plain', 'UTF-8').getBytes().length;
   const compactKB = (compactSize / 1024).toFixed(2);
 
   // Compress
   const t2 = Date.now();
-  const compressed = Utilities.gzip(Utilities.newBlob(compactJson));
+  const compressed = Utilities.gzip(Utilities.newBlob(compactJson, 'text/plain', 'UTF-8'));
   const compressTime = Date.now() - t2;
 
   const compressedBytes = compressed.getBytes().length;
@@ -329,14 +441,14 @@ function measureCompactRepresentation(bundle) {
   const base64 = Utilities.base64Encode(compressed.getBytes());
   const encodeTime = Date.now() - t3;
 
-  const payloadBytes = Utilities.newBlob(base64).getBytes().length;
+  const payloadBytes = Utilities.newBlob(base64, 'text/plain', 'UTF-8').getBytes().length;
   const payloadKB = (payloadBytes / 1024).toFixed(2);
 
-  const originalSize = JSON.stringify(bundle).length;
+  const originalSize = Utilities.newBlob(JSON.stringify(bundle), 'text/plain', 'UTF-8').getBytes().length;
   const reduction = ((originalSize - compactSize) / originalSize * 100).toFixed(1);
   const compressionRatio = ((originalSize - payloadBytes) / originalSize * 100).toFixed(1);
 
-  const chunksNeeded = Math.ceil(base64.length / 90000);
+  const chunksNeeded = Math.ceil(payloadBytes / 92160); // 90KB chunks, consistent with other measurements
 
   console.log(`  Original bundle: ${originalSize} bytes`);
   console.log(`  Compact bundle (no index): ${compactSize} bytes (${compactKB} KB)`);
@@ -349,7 +461,7 @@ function measureCompactRepresentation(bundle) {
   console.log(`  Compress time: ${compressTime}ms`);
   console.log(`  Base64 encode time: ${encodeTime}ms`);
 
-  // Test reconstruction
+  // Comprehensive reconstruction verification
   const t4 = Date.now();
   const reconstructed = {
     index: compactBundle.o.map(id => compactBundle.r[id]),
@@ -360,9 +472,50 @@ function measureCompactRepresentation(bundle) {
   };
   const reconstructTime = Date.now() - t4;
 
-  const reconstructMatches = reconstructed.index.length === bundle.index.length;
+  // Verify reconstruction correctness
+  let reconstructionErrors = [];
+
+  // Check array lengths
+  if (reconstructed.index.length !== bundle.index.length) {
+    reconstructionErrors.push(`index length mismatch: ${reconstructed.index.length} vs ${bundle.index.length}`);
+  }
+
+  // Check record IDs match
+  for (let i = 0; i < Math.min(reconstructed.index.length, bundle.index.length); i++) {
+    if (reconstructed.index[i].recordId !== bundle.index[i].recordId) {
+      reconstructionErrors.push(`index[${i}] recordId mismatch: ${reconstructed.index[i].recordId} vs ${bundle.index[i].recordId}`);
+      break; // Report first mismatch only
+    }
+  }
+
+  // Check ordering preserved
+  const origOrder = bundle.index.map(r => r.recordId).join(',');
+  const reconOrder = reconstructed.index.map(r => r.recordId).join(',');
+  if (origOrder !== reconOrder) {
+    reconstructionErrors.push('sort order not preserved');
+  }
+
+  // Check facet maps preserved
+  const facetKeys = Object.keys(bundle.facetMaps || {});
+  for (const key of facetKeys) {
+    if (JSON.stringify(bundle.facetMaps[key]) !== JSON.stringify(reconstructed.facetMaps[key])) {
+      reconstructionErrors.push(`facetMaps.${key} mismatch`);
+      break;
+    }
+  }
+
+  // Check search index preserved
+  if (JSON.stringify(bundle.searchIndex) !== JSON.stringify(reconstructed.searchIndex)) {
+    reconstructionErrors.push('searchIndex mismatch');
+  }
+
+  const reconstructCorrect = reconstructionErrors.length === 0;
+
   console.log(`  Reconstruction time: ${reconstructTime}ms`);
-  console.log(`  Reconstruction correct: ${reconstructMatches ? 'YES' : 'FAILED ⚠️'}`);
+  console.log(`  Reconstruction correct: ${reconstructCorrect ? 'YES' : 'FAILED ⚠️'}`);
+  if (!reconstructCorrect) {
+    console.warn(`  Reconstruction errors: ${reconstructionErrors.join('; ')}`);
+  }
 
   return {
     originalBytes: originalSize,
@@ -412,10 +565,26 @@ function measureWarmCachePath(compressedPayload) {
     // Step 1: Cache read (chunked)
     const t1 = Date.now();
     const retrieved = [];
+    let missingChunks = [];
     for (let i = 0; i < chunksNeeded; i++) {
-      retrieved.push(cache.get(testKey + '_' + i));
+      const chunk = cache.get(testKey + '_' + i);
+      if (!chunk) {
+        missingChunks.push(i);
+      }
+      retrieved.push(chunk);
     }
     timings.cacheRead = Date.now() - t1;
+
+    // Detect missing chunks
+    if (missingChunks.length > 0) {
+      console.warn(`  ⚠️ Missing cache chunks: ${missingChunks.join(', ')}`);
+      return {
+        cacheReadMs: timings.cacheRead,
+        missingChunks: missingChunks,
+        success: false,
+        error: `Cache retrieval failed: missing ${missingChunks.length} of ${chunksNeeded} chunks`
+      };
+    }
 
     // Step 2: Chunk assembly
     const t2 = Date.now();
