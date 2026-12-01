@@ -49,6 +49,10 @@
       let SAVED_ARCADES = new Set();
       let SYNONYM_MAP = {};
 
+      // View state
+      let CURRENT_VIEW = 'catalog'; // 'discover' or 'catalog'
+      let DISCOVER_INDEX = null; // Full discovery index for Discover view
+
       var THEME_KEY = 'eventArcadeTheme';
       var THEME_CYCLE = ['system', 'light', 'dark'];
       var THEME_ICONS = { system: '☼', light: '☀', dark: '☽' };
@@ -223,6 +227,7 @@
         tdps: [],
         marketingPrograms: [],
         salesTactics: [],
+        publishStates: [], // For Discover "View all" functionality
       };
 
       function buildFilterStateObject_() {
@@ -233,6 +238,9 @@
           var vals = filterState[def.key] || [];
           if (vals.length) state[def.key] = vals.join(',');
         });
+        // Include publishStates filter (not in FILTER_DEFS as it's not shown in UI)
+        var publishStatesVals = filterState.publishStates || [];
+        if (publishStatesVals.length) state.publishStates = publishStatesVals.join(',');
         if (CURRENT_PAGE > 1) state.page = String(CURRENT_PAGE);
         return state;
       }
@@ -292,6 +300,11 @@
             applied = true;
           }
         });
+        // Restore publishStates filter
+        if (params.publishStates) {
+          filterState.publishStates = params.publishStates.split(',');
+          applied = true;
+        }
         if (params.page) CURRENT_PAGE = parseInt(params.page, 10) || 1;
         if (applied) {
           renderTopFilters(FILTER_OPTIONS);
@@ -2242,6 +2255,171 @@ async function copyText(text){
             }
           });
         }
+      }
+
+      // View switching logic
+      function switchView(view) {
+        if (CURRENT_VIEW === view) return;
+
+        CURRENT_VIEW = view;
+
+        // Update tab visuals
+        document.querySelectorAll('.viewTab').forEach(tab => {
+          if (tab.dataset.view === view) {
+            tab.classList.add('active');
+          } else {
+            tab.classList.remove('active');
+          }
+        });
+
+        const discoverView = getCachedElement('discoverView');
+        const catalogView = getCachedElement('resultsWrap');
+        const toolbarWrap = getCachedElement('toolbarWrap');
+        const discoverStrip = document.querySelector('.discover-strip');
+        const appliedFiltersBar = getCachedElement('appliedFiltersBar');
+        const summaryBar = document.querySelector('.summaryBar');
+        const pager = getCachedElement('pager');
+
+        if (view === 'discover') {
+          // Show Discover view, hide catalog elements
+          if (discoverView) discoverView.style.display = 'block';
+          if (catalogView) catalogView.style.display = 'none';
+          if (toolbarWrap) toolbarWrap.style.display = 'none';
+          if (discoverStrip) discoverStrip.style.display = 'none';
+          if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
+          if (summaryBar) summaryBar.style.display = 'none';
+          if (pager) pager.style.display = 'none';
+
+          // Render Discover sections
+          renderDiscoverView();
+        } else {
+          // Show catalog view, hide Discover
+          if (discoverView) discoverView.style.display = 'none';
+          if (catalogView) catalogView.style.display = 'block';
+          if (toolbarWrap) toolbarWrap.style.display = 'block';
+          if (discoverStrip) discoverStrip.style.display = 'block';
+
+          // Restore applied filters, summary, and pager if they were visible
+          // (these are managed by the existing catalog rendering logic)
+        }
+
+        trackEvent('view_switch', { view });
+      }
+
+      function renderDiscoverView() {
+        const container = getCachedElement('discoverSections');
+        if (!container) return;
+
+        // Get the full index (all discoverable records)
+        if (!DISCOVER_INDEX) {
+          DISCOVER_INDEX = getAllDiscoverableRecords();
+        }
+
+        const records = DISCOVER_INDEX;
+
+        // Group records by publishStateTags
+        const sections = new Map();
+
+        records.forEach(record => {
+          const tags = record.publishStateTags || [];
+          if (tags.length === 0) return; // Skip records with no publish state tags
+
+          tags.forEach(tag => {
+            if (!sections.has(tag)) {
+              sections.set(tag, []);
+            }
+            sections.get(tag).push(record);
+          });
+        });
+
+        // Sort sections: Featured first, Latest second, then alphabetically
+        const sortedSections = Array.from(sections.entries()).sort((a, b) => {
+          const [tagA] = a;
+          const [tagB] = b;
+
+          if (tagA === 'Featured') return -1;
+          if (tagB === 'Featured') return 1;
+          if (tagA === 'Latest') return -1;
+          if (tagB === 'Latest') return 1;
+
+          return tagA.localeCompare(tagB);
+        });
+
+        // Render sections
+        let html = '';
+        sortedSections.forEach(([tag, sectionRecords]) => {
+          if (sectionRecords.length === 0) return; // Hide empty sections
+
+          const displayRecords = sectionRecords.slice(0, 8); // Show up to 8 cards
+
+          html += `
+            <div class="discoverSection">
+              <div class="discoverSectionHeader">
+                <h2 class="discoverSectionTitle">${escapeHtml(tag)}</h2>
+                <a href="#" class="discoverSectionViewAll" onclick="viewAllForTag(event, ${JSON.stringify(tag)})">
+                  View all
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                  </svg>
+                </a>
+              </div>
+              <div class="discoverSectionCards">
+                ${displayRecords.map(record => renderDiscoverCard(record)).join('')}
+              </div>
+            </div>
+          `;
+        });
+
+        container.innerHTML = html || '<p style="color:var(--muted);padding:40px 0;text-align:center;">No sections to display</p>';
+      }
+
+      function renderDiscoverCard(record) {
+        return `
+          <div class="discoverSectionCard">
+            ${renderCard(record)}
+          </div>
+        `;
+      }
+
+      function getAllDiscoverableRecords() {
+        // Get all records from the index
+        if (!INITIAL_RESULTS || !INITIAL_RESULTS.index) return [];
+
+        const index = INITIAL_RESULTS.index;
+        const allRecords = [];
+
+        for (const recordId in index) {
+          if (index.hasOwnProperty(recordId)) {
+            const record = index[recordId];
+            if (record && record.isDiscoverable) {
+              allRecords.push(record);
+            }
+          }
+        }
+
+        return allRecords;
+      }
+
+      function viewAllForTag(event, tag) {
+        event.preventDefault();
+
+        // Switch to catalog view
+        switchView('catalog');
+
+        // Clear all filters except search
+        const searchText = (getCachedElement('globalSearch') || {}).value || '';
+        FILTER_DEFS.forEach(function(def) {
+          filterState[def.key] = [];
+        });
+
+        // Apply the tag as a publish states filter
+        filterState.publishStates = [tag];
+
+        // Refresh filter UI and apply
+        renderTopFilters(FILTER_OPTIONS);
+        applySearchNow();
+
+        showInfo(`Viewing all "${tag}" demos`, 'Filter');
       }
 
 function renderLinkRow(item){

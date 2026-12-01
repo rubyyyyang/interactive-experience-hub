@@ -467,6 +467,51 @@
         margin-top: 4px;
       }
 
+      /* View Tabs */
+      .viewTabs {
+        display: flex;
+        gap: 4px;
+        padding: 0 0 20px 0;
+        max-width: 1600px;
+        margin: 0 auto;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .viewTab {
+        display: flex;
+        align-items: center;
+        padding: 10px 20px;
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: var(--muted);
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        position: relative;
+        margin-bottom: -1px;
+      }
+
+      .viewTab:hover {
+        color: var(--ink);
+        background: rgba(109, 40, 217, 0.04);
+      }
+
+      .viewTab.active {
+        color: var(--accent);
+        border-bottom-color: var(--accent);
+      }
+
+      .viewTab svg {
+        opacity: 0.7;
+        transition: opacity 0.2s;
+      }
+
+      .viewTab.active svg {
+        opacity: 1;
+      }
+
       /* Responsive */
       @media (max-width: 1024px) {
         .accountEmail {
@@ -1259,6 +1304,74 @@
       .discover-card-icon svg{width:11px;height:11px}
       .discover-card-text{display:contents}
       .discover-card-label{font-size:inherit;font-weight:inherit;line-height:1}
+
+      /* Discover View Sections */
+      .discoverView {
+        margin-bottom: 24px;
+      }
+
+      .discoverSection {
+        margin-bottom: 32px;
+      }
+
+      .discoverSectionHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+
+      .discoverSectionTitle {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0;
+      }
+
+      .discoverSectionViewAll {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--accent);
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        border-radius: 4px;
+        transition: all 0.15s;
+      }
+
+      .discoverSectionViewAll:hover {
+        background: var(--accent2);
+      }
+
+      .discoverSectionCards {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        padding-bottom: 8px;
+      }
+
+      .discoverSectionCards::-webkit-scrollbar {
+        height: 6px;
+      }
+
+      .discoverSectionCards::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 3px;
+      }
+
+      .discoverSectionCards::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .discoverSectionCard {
+        flex: 0 0 280px;
+        max-width: 280px;
+      }
+
       .grid{
         display:grid;
         grid-template-columns:repeat(4,minmax(0,1fr));

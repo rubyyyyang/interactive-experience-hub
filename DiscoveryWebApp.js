@@ -21,7 +21,8 @@
 // Increment this when cached Discovery payload semantics or dependencies change
 // (e.g., changes to filter detection, record normalization, facet structure, or bundle shape)
 // to intentionally invalidate existing cache entries.
-const DISCOVERY_CACHE_SCHEMA_VERSION = 3;
+// Version 4: Added publishStateTags array to record model for Discover view section support
+const DISCOVERY_CACHE_SCHEMA_VERSION = 4;
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
@@ -676,6 +677,7 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   const salesTactics = normalized.salesTactics;
   const creatorNames = normalized.creatorNames;
   const formats = normalized.formats;
+  const publishStates = normalized.publishStates;
   const page = normalized.page;
   const pageSize = normalized.pageSize;
 
@@ -692,6 +694,7 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.salesTactics, salesTactics));
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.creatorNames, creatorNames));
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.formats, formats));
+  candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.publishStateTags, publishStates));
 
   if (q) {
     const searchCandidateIds = getSearchCandidateIds_(searchIndex, normalized);
@@ -938,6 +941,8 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
     new Date()
   );
 
+  const publishStateTags = parsePublishStateTags_(publishStates);
+
   const searchText = [
     title,
     combinedProducts,
@@ -991,6 +996,7 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
     sortTs,
     title,
     discoverStatus,
+    publishStateTags,
     isDiscoverable,
     isReadyToUse,
 
@@ -1149,6 +1155,7 @@ function getDiscoveryIndexBundle_(options) {
     salesTactics: {},
     creatorNames: {},
     formats: {},
+    publishStateTags: {},
   };
   const searchIndex = {
     terms: {},
@@ -1173,6 +1180,13 @@ function getDiscoveryIndexBundle_(options) {
     addRecordToFacetMap_(facetMaps.salesTactics, item.salesTactic, recordId);
     addRecordToFacetMap_(facetMaps.creatorNames, item.creatorNameClean, recordId);
     addRecordToFacetMap_(facetMaps.formats, item.format, recordId);
+
+    // Add each publishStateTag separately to the facet map
+    const publishStateTags = item.publishStateTags || [];
+    for (let t = 0; t < publishStateTags.length; t++) {
+      addRecordToFacetMap_(facetMaps.publishStateTags, publishStateTags[t], recordId);
+    }
+
     addRecordToSearchIndex_(searchIndex, item, recordId);
   }
 
@@ -1542,6 +1556,7 @@ function normalizeDiscoveryParams_(params) {
     salesTactics: normalizeArray_(params.salesTactics).sort(),
     creatorNames: normalizeArray_(params.creatorNames).sort(),
     formats: normalizeArray_(params.formats).sort(),
+    publishStates: normalizeArray_(params.publishStates).sort(),
     page: Math.max(1, Number(params.page || 1)),
     pageSize: Math.max(1, Number(params.pageSize || DISCOVERY_WEBAPP_CONFIG.PAGE_SIZE)),
   };
@@ -1694,6 +1709,33 @@ function getDiscoverySortPriority_(discoverStatus) {
   };
   return order[discoverStatus] || 99;
 }
+
+function parsePublishStateTags_(publishStates) {
+  if (!publishStates) return [];
+
+  const normalized = normalizeText_(publishStates);
+  if (!normalized) return [];
+
+  // Split by comma and normalize each tag
+  const tags = normalized
+    .split(',')
+    .map(tag => tag.trim())
+    .filter(tag => tag.length > 0);
+
+  // Remove duplicates while preserving order
+  const seen = new Set();
+  const unique = [];
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    if (!seen.has(tag)) {
+      seen.add(tag);
+      unique.push(tag);
+    }
+  }
+
+  return unique;
+}
+
 function computeDiscoverStatus_(
   status,
   publishStates,
