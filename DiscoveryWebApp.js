@@ -22,7 +22,8 @@
 // (e.g., changes to filter detection, record normalization, facet structure, or bundle shape)
 // to intentionally invalidate existing cache entries.
 // Version 4: Added publishStateTags array to record model for Discover view section support
-const DISCOVERY_CACHE_SCHEMA_VERSION = 4;
+// Version 5: Changed publishStateTags facet map to use lowercase keys for case-insensitive grouping
+const DISCOVERY_CACHE_SCHEMA_VERSION = 5;
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
@@ -763,7 +764,7 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.salesTactics, salesTactics));
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.creatorNames, creatorNames));
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.formats, formats));
-  candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.publishStateTags, publishStates));
+  candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.publishStateTags, publishStates, true));
 
   if (q) {
     const searchCandidateIds = getSearchCandidateIds_(searchIndex, normalized);
@@ -823,11 +824,12 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   };
 }
 
-function getFacetRecordIds_(facetMap, selectedValues) {
+function getFacetRecordIds_(facetMap, selectedValues, caseInsensitive) {
   if (!selectedValues || !selectedValues.length) return null;
   const merged = new Set();
   for (let i = 0; i < selectedValues.length; i++) {
-    const key = normalizeText_(selectedValues[i]);
+    const normalized = normalizeText_(selectedValues[i]);
+    const key = caseInsensitive ? normalized.toLowerCase() : normalized;
     const ids = facetMap && facetMap[key] ? facetMap[key] : [];
     for (let j = 0; j < ids.length; j++) merged.add(String(ids[j]));
   }
@@ -1250,10 +1252,10 @@ function getDiscoveryIndexBundle_(options) {
     addRecordToFacetMap_(facetMaps.creatorNames, item.creatorNameClean, recordId);
     addRecordToFacetMap_(facetMaps.formats, item.format, recordId);
 
-    // Add each publishStateTag separately to the facet map
+    // Add each publishStateTag separately to the facet map (case-insensitive)
     const publishStateTags = item.publishStateTags || [];
     for (let t = 0; t < publishStateTags.length; t++) {
-      addRecordToFacetMap_(facetMaps.publishStateTags, publishStateTags[t], recordId);
+      addPublishStateTagToFacetMap_(facetMaps.publishStateTags, publishStateTags[t], recordId);
     }
 
     addRecordToSearchIndex_(searchIndex, item, recordId);
@@ -1293,10 +1295,10 @@ function getDiscoveryIndexBundle_(options) {
       addRecordToFacetMap_(facetMaps.creatorNames, ytItem.creatorNameClean, ytRecordId);
       addRecordToFacetMap_(facetMaps.formats, ytItem.format, ytRecordId);
 
-      // Add each publishStateTag separately to the facet map (YouTube records)
+      // Add each publishStateTag separately to the facet map (YouTube records - case-insensitive)
       var ytPublishStateTags = ytItem.publishStateTags || [];
       for (var yt_t = 0; yt_t < ytPublishStateTags.length; yt_t++) {
-        addRecordToFacetMap_(facetMaps.publishStateTags, ytPublishStateTags[yt_t], ytRecordId);
+        addPublishStateTagToFacetMap_(facetMaps.publishStateTags, ytPublishStateTags[yt_t], ytRecordId);
       }
 
       addRecordToSearchIndex_(searchIndex, ytItem, ytRecordId);
@@ -1338,6 +1340,15 @@ function getDiscoveryIndexBundle_(options) {
 function addRecordToFacetMap_(facetMap, rawValue, recordId) {
   const key = normalizeText_(rawValue);
   if (!key || !recordId) return;
+  if (!facetMap[key]) facetMap[key] = [];
+  facetMap[key].push(String(recordId));
+}
+
+function addPublishStateTagToFacetMap_(facetMap, tag, recordId) {
+  // Case-insensitive grouping for publishStateTags
+  const normalized = normalizeText_(tag);
+  if (!normalized || !recordId) return;
+  const key = normalized.toLowerCase();
   if (!facetMap[key]) facetMap[key] = [];
   facetMap[key].push(String(recordId));
 }

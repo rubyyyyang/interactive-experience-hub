@@ -114,15 +114,54 @@ test('parsePublishStateTags_() handles whitespace', () => {
   assert(result[1] === 'Latest', 'Should trim second tag');
 });
 
+// Cross-record tag normalization tests
+test('addPublishStateTagToFacetMap_() uses lowercase keys', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'function addPublishStateTagToFacetMap_',
+    'addPublishStateTagToFacetMap_ function should exist'
+  );
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function addPublishStateTagToFacetMap_'),
+    discoveryWebAppContent.indexOf('function addPublishStateTagToFacetMap_') + 300
+  );
+  assertContains(funcBody, '.toLowerCase()', 'Should use lowercase for facet map key');
+});
+
+test('publishStateTags facet uses case-insensitive grouping', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'addPublishStateTagToFacetMap_(facetMaps.publishStateTags',
+    'Should use addPublishStateTagToFacetMap_ for publishStateTags facet'
+  );
+});
+
+test('getFacetRecordIds_() supports case-insensitive mode', () => {
+  const funcDef = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function getFacetRecordIds_'),
+    discoveryWebAppContent.indexOf('function getFacetRecordIds_') + 500
+  );
+  assertContains(funcDef, 'caseInsensitive', 'Should have caseInsensitive parameter');
+  assertContains(funcDef, '.toLowerCase()', 'Should use lowercase when case-insensitive');
+});
+
+test('publishStates filter uses case-insensitive lookup', () => {
+  assertMatches(
+    discoveryWebAppContent,
+    /getFacetRecordIds_\(facetMaps\.publishStateTags.*true\)/,
+    'Should pass true for case-insensitive flag when filtering publishStateTags'
+  );
+});
+
 // Cache schema version tests
-test('Cache schema version incremented to 4', () => {
+test('Cache schema version incremented to 5', () => {
   const versionMatch = discoveryWebAppContent.match(/const DISCOVERY_CACHE_SCHEMA_VERSION = (\d+)/);
   assert(versionMatch, 'DISCOVERY_CACHE_SCHEMA_VERSION constant should exist');
   const version = parseInt(versionMatch[1], 10);
-  assert(version === 4, `Cache schema version should be 4, got ${version}`);
+  assert(version === 5, `Cache schema version should be 5, got ${version}`);
 });
 
-test('Cache version comment documents publishStateTags', () => {
+test('Cache version comment documents publishStateTags and lowercase keys', () => {
   assertContains(
     discoveryWebAppContent,
     'Version 4',
@@ -130,8 +169,13 @@ test('Cache version comment documents publishStateTags', () => {
   );
   assertContains(
     discoveryWebAppContent,
-    'publishStateTags',
-    'Version 4 comment should mention publishStateTags'
+    'Version 5',
+    'Version 5 comment should exist'
+  );
+  assertContains(
+    discoveryWebAppContent,
+    'lowercase keys',
+    'Version 5 comment should mention lowercase keys'
   );
 });
 
@@ -221,7 +265,7 @@ test('Request_Master records added to publishStateTags facet map', () => {
   );
   assertMatches(
     discoveryWebAppContent,
-    /addRecordToFacetMap_\(facetMaps\.publishStateTags.*publishStateTags\[t\]/,
+    /addPublishStateTagToFacetMap_\(facetMaps\.publishStateTags.*publishStateTags\[t\]/,
     'Should add each tag to facet map'
   );
 });
@@ -234,7 +278,7 @@ test('YouTube records added to publishStateTags facet map', () => {
   assertContains(ytSection, 'ytPublishStateTags', 'Should handle YouTube publishStateTags');
   assertMatches(
     ytSection,
-    /addRecordToFacetMap_\(facetMaps\.publishStateTags.*ytPublishStateTags/,
+    /addPublishStateTagToFacetMap_\(facetMaps\.publishStateTags.*ytPublishStateTags/,
     'Should add YouTube tags to facet map'
   );
 });
@@ -477,6 +521,41 @@ test('applySearchNow switches to catalog from Discover', () => {
   );
   assertContains(applyFunc, "CURRENT_VIEW === 'discover'", 'Should check if in discover view');
   assertContains(applyFunc, "switchView('catalog')", 'Should switch to catalog before searching');
+});
+
+// URL and browser history state tests
+test('buildFilterStateObject_() includes view state', () => {
+  const buildFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function buildFilterStateObject_()'),
+    discoveryJsContent.indexOf('function buildFilterStateObject_()') + 800
+  );
+  assertContains(buildFunc, "CURRENT_VIEW === 'discover'", 'Should check current view');
+  assertContains(buildFunc, "state.view = 'discover'", 'Should set view in state when discover');
+});
+
+test('applyStateParams_() restores view state', () => {
+  const applyFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function applyStateParams_(params)'),
+    discoveryJsContent.indexOf('function applyStateParams_(params)') + 1500
+  );
+  assertContains(applyFunc, "params.view", 'Should check view parameter');
+  assertContains(applyFunc, "switchView(targetView)", 'Should call switchView to restore view');
+});
+
+test('applyStateParams_() clears stale filters', () => {
+  const applyFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function applyStateParams_(params)'),
+    discoveryJsContent.indexOf('function applyStateParams_(params)') + 1500
+  );
+  assertContains(applyFunc, 'filterState[def.key] = []', 'Should clear filters not in restored state');
+});
+
+test('switchView() pushes history state', () => {
+  const switchFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function switchView(view)'),
+    discoveryJsContent.indexOf('function switchView(view)') + 3500
+  );
+  assertContains(switchFunc, 'pushFilterStateToHash_', 'Should push history state after view change');
 });
 
 // Summary

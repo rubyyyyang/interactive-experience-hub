@@ -269,10 +269,8 @@ Explicitly deferred to future work:
 - [ ] Applied filters bar shows "Section: Featured" chip
 - [ ] Results show only Featured records
 - [ ] Other filters cleared (product, format, etc.)
-- [ ] Search text cleared (current implementation behavior)
+- [ ] Search text cleared (shows complete section)
 - [ ] "View all" for Latest shows "Section: Recently Added" chip
-
-**Note**: ⚠️ Current implementation clears search text. Proposed behavior is to show complete section. Pending product confirmation - see product-decisions.md
 
 ### Scenario 4: Filter State Preservation
 

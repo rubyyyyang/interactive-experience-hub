@@ -242,6 +242,9 @@
         var publishStatesVals = filterState.publishStates || [];
         if (publishStatesVals.length) state.publishStates = publishStatesVals.join(',');
         if (CURRENT_PAGE > 1) state.page = String(CURRENT_PAGE);
+        // Include view state (discover vs catalog)
+        if (CURRENT_VIEW === 'discover') state.view = 'discover';
+        // Default is catalog, so only serialize when discover
         return state;
       }
 
@@ -290,6 +293,24 @@
       function applyStateParams_(params) {
         if (!params) return false;
         var applied = false;
+
+        // Restore view state first (before filters)
+        var targetView = params.view === 'discover' ? 'discover' : 'catalog';
+        if (targetView !== CURRENT_VIEW) {
+          switchView(targetView);
+          applied = true;
+        }
+
+        // Clear filters not present in restored state (prevent stale filters)
+        FILTER_DEFS.forEach(function(def) {
+          if (!params[def.key]) {
+            filterState[def.key] = [];
+          }
+        });
+        if (!params.publishStates) {
+          filterState.publishStates = [];
+        }
+
         if (params.q) {
           var el = getCachedElement('globalSearch');
           if (el) { el.value = params.q; applied = true; }
@@ -306,9 +327,11 @@
           applied = true;
         }
         if (params.page) CURRENT_PAGE = parseInt(params.page, 10) || 1;
-        if (applied) {
+        if (applied && targetView === 'catalog') {
           renderTopFilters(FILTER_OPTIONS);
           reloadResults(CURRENT_PAGE);
+        } else if (applied && targetView === 'discover') {
+          renderTopFilters(FILTER_OPTIONS);
         }
         return applied;
       }
@@ -2329,6 +2352,9 @@ async function copyText(text){
             pager.style.display = 'flex';
           }
         }
+
+        // Update URL to include view state
+        pushFilterStateToHash_(true);
 
         trackEvent('view_switch', { view });
       }

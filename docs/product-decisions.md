@@ -187,16 +187,19 @@
 
 ### View All Behavior (Package 5A)
 
-**Current Implementation**: Clears search text and all other filters, shows only selected section tag  
-**Proposed Behavior**: Show complete selected section (preserve all matching records)  
-**Status**: ⚠️ Pending product confirmation
+**Decision**: View all clears search text and all unrelated filters, applies selected section tag, switches to Browse Catalog  
+**Rationale**: Shows complete section contents without confusion from other active filters  
+**Status**: ✅ Confirmed
 
-**Question**: Should View all show:
-- **Option A** (current): Section tag only, all other filters cleared
-- **Option B** (proposed): Complete section results without clearing existing filters
+**Behavior**:
+- Clears search text
+- Clears all filters except the selected section tag
+- Applies publishStates filter with selected tag
+- Switches from Discover to Browse Catalog view
+- Shows complete section results
 
-**Impact**: Affects whether users see filtered subset of section or complete section contents  
-**Recommendation**: Clarify original approval or confirm current behavior as intended
+**Alternative Considered**: Preserve search and filters (show filtered subset of section)  
+**Decision**: Complete section view provides clearer user experience
 
 ### YouTube Record ID Format
 
