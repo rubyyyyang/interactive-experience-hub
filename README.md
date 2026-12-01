@@ -63,6 +63,23 @@ Production deployment is currently performed manually in Google Apps Script afte
 - [Code Map](docs/code-map.md) — Current source files and their responsibilities
 - [Runbook](docs/runbook.md) — Testing, deployment, triggers, and troubleshooting
 - [Performance Recommendations](docs/performance-recommendations.md) — How performance recommendations work and what they mean
+- [Roadmap](docs/roadmap.md) — Package status, dependencies, and requirement traceability
+- [Product Decisions](docs/product-decisions.md) — Confirmed UI/UX decisions and open questions
+- [Deployment Log](docs/deployment-log.md) — Apps Script deployment history and status
+
+## Development Guidance
+
+**Before implementing changes**, consult relevant documentation:
+
+- **Package status and dependencies**: See [roadmap.md](docs/roadmap.md) for current development state
+- **UI/UX decisions**: See [product-decisions.md](docs/product-decisions.md) for confirmed interaction patterns
+- **Package requirements**: See [docs/packages/](docs/packages/) for frozen acceptance criteria
+- **System architecture**: See [architecture.md](docs/architecture.md) for design principles and data flows
+- **Deployment procedures**: See [deployment-log.md](docs/deployment-log.md) and [runbook.md](docs/runbook.md)
+
+**Testing**: Run `npm test` before committing. All tests must pass.
+
+**Deployment**: GitHub main is the source of truth. Test in DEV Apps Script before deploying to Production.
 
 ## Internal Resources
 

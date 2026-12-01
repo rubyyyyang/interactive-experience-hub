@@ -10,8 +10,9 @@
 | Package | Status | Branch | PR | Merged | DEV Verified | Production | Evidence |
 |---------|--------|--------|-----|--------|--------------|------------|----------|
 | Package 1: Content Type Foundation | ✅ Merged | main | N/A (direct commit) | ✅ 2026-11-13 (ccec7b6) | Unknown | Unknown | PACKAGE-1-SUMMARY.md, DEV-VERIFICATION-CHECKLIST.md (incomplete) |
-| Package 2A: Global Header | ✅ Merged | main | #8 | ✅ 2026-11-19 | ✅ 2026-11-20 | Unknown | PR #8 body confirms DEV verification |
-| Beta Feedback (PR #13) | ✅ Merged | main | #13 | ✅ 2026-11-30 | Unknown | Unknown | Content Type Toggle, Filter Discoverability - **Package 2B mapping unresolved** |
+| Package 2A: Global Header (Hub) | ✅ Merged | main | #8 | ✅ 2026-11-19 | ✅ 2026-11-20 | Unknown | PR #8 body confirms DEV verification |
+| Package 2B: Global Header (Intake/Status Tracker) | Status Unknown | N/A | N/A | Unknown | Unknown | Unknown | Approved Nov 17, 2026 - **Requires Intake repository evidence** |
+| Hub Beta Feedback (PR #13) | ✅ Merged | main | #13 | ✅ 2026-11-30 | Unknown | Unknown | Content Type Toggle, Filter Discoverability - Separate from Package 2B |
 | Package 3A: Filter UI & Browse | ✅ Merged | main | #11 | ✅ 2026-11-24 | Unknown | Unknown | VERIFICATION_REPORT.md, DEPLOY_TO_DEV.md (incomplete) |
 | Package 3B: Compact Cards & Drawer | ✅ Merged | main | #12 | ✅ 2026-11-30 | ⚠️ Blocked | Unknown | PR #12 body warns "Do NOT deploy until manual verification complete" |
 | Package 4: Performance Caching | ✅ Merged | main | #14 | ✅ 2026-12-01 | ✅ Complete | Unknown | PR #14 body documents complete DEV verification |
@@ -24,17 +25,20 @@
 ```
 Package 1 (Content Type Foundation)
   │
-  └─→ Package 2A (Global Header)
-       │
-       ├─→ Package 3A (Filter UI & Browse)
-       │    │
-       │    └─→ Package 3B (Compact Cards & Drawer)
-       │
-       └─→ Beta Feedback PR #13 (parallel to 3A/3B - Package 2B label unresolved)
-            │
-            └─→ Package 4 (Performance Caching)
-                 │
-                 └─→ Package 5A (Discover View)
+  ├─→ Package 2A (Global Header - Hub)
+  │    │
+  │    ├─→ Package 3A (Filter UI & Browse)
+  │    │    │
+  │    │    └─→ Package 3B (Compact Cards & Drawer)
+  │    │
+  │    └─→ Hub Beta Feedback PR #13 (parallel to 3A/3B)
+  │         │
+  │         └─→ Package 4 (Performance Caching)
+  │              │
+  │              └─→ Package 5A (Discover View)
+  │
+  └─→ Package 2B (Global Header - Intake/Status Tracker)
+       Status unknown - requires Intake repository evidence
 ```
 
 **Key Dependencies**:
@@ -55,43 +59,45 @@ Package 1 (Content Type Foundation)
 
 ### Requirement Traceability Table
 
-| Req ID | Requirement | Assigned Package | Implementation Status | Notes |
-|--------|-------------|------------------|----------------------|-------|
-| HDR-01 | Global Header component | Package 2A | ✅ Implemented | PR #8 |
-| HDR-02 | Environment-aware navigation | Package 2A | ✅ Implemented | PR #8 |
-| HDR-03 | Resources dropdown | Package 2A | ✅ Implemented | PR #8 |
-| SRC-01 | Search input visibility | Multiple packages | ✅ Implemented | Baseline + Package 3A |
-| SRC-02 | Manual Apply workflow | Package 3A | ✅ Implemented | Supersedes original live autocomplete |
-| SRC-03 | Pending filter indication | Package 3A | ✅ Implemented | Simplified from original design |
-| NAV-01 | Browse by Experience | Package 3A | ✅ Implemented | PR #11 |
-| NAV-02 | Quick Filters | Package 3A | ✅ Implemented | PR #11 |
-| NAV-03 | More Filters panel | Package 3A | ✅ Implemented | PR #11 |
-| DISC-01 | Section-based Discover view | Package 5A | ✅ Implemented | Commits 480314a, 15dceee, e85908e |
-| DISC-02 | View switching (Discover/Catalog) | Package 5A | ✅ Implemented | Commits 480314a, 15dceee, e85908e |
-| DISC-03 | Filter state preservation | Package 5A | ✅ Implemented | Commits 480314a, 15dceee, e85908e |
-| CARD-01 | Compact card layout | Package 3B | ✅ Implemented | PR #12 |
-| CARD-02 | Experience Type icons | Package 3B | ✅ Implemented | PR #12 |
-| CARD-03 | Title-first with 3-line clamp | Package 3B | ✅ Implemented | PR #12 |
-| CARD-04 | Purple gradient header | Package 3B | ✅ Implemented | PR #12 |
-| DRW-01 | Summary-first drawer layout | Package 3B | ✅ Implemented | PR #12 |
-| DRW-02 | Full-width primary CTA | Package 3B | ✅ Implemented | PR #12 |
-| DRW-03 | Add to selection button | Package 3B | ✅ Implemented | PR #12 |
-| DRW-04 | Edit in Arcade action | Package 3B | ✅ Implemented | PR #12 |
-| DRW-05 | Metadata section collapsible | Package 3B | ✅ Implemented | PR #12 |
-| DRW-06 | Empty section hiding | Package 3B | ✅ Implemented | PR #12 |
-| SAVE-01 | Save/bookmark functionality | Baseline | ✅ Implemented | Pre-package baseline |
-| SAVE-02 | Saved demos modal | Baseline | ✅ Implemented | Pre-package baseline |
-| TYPE-01 | Interactive Demo classification | Package 1 | ✅ Implemented | ccec7b6 |
-| TYPE-02 | Video Demo classification | Package 1 | ✅ Implemented | ccec7b6 |
-| TYPE-03 | YouTube classification | Package 1 | ✅ Implemented | ccec7b6 |
-| TYPE-04 | Content-specific button labels | Package 1 + Package 3B | ✅ Implemented | ccec7b6 + PR #12 |
-| TYPE-05 | Edit link generation rules | Package 1 + Package 3B | ✅ Implemented | ccec7b6 + PR #12 |
-| DATA-01 | Cache schema versioning | Package 4 + Package 5A | ✅ Implemented | PR #14 (v3), Package 5A (v4) |
-| DATA-02 | Cache expiration tracking | Package 4 | ✅ Implemented | PR #14 |
-| QA-01 | Automated test coverage | All packages | ✅ Implemented | 192+ tests across all packages |
-| QA-02 | DEV verification checklists | All packages | ⚠️ Partial | Only Packages 2A and 4 confirmed complete |
+**Status**: ⚠️ Preliminary - Reconciliation in progress
 
-**Detailed reconciliation**: Pending separate analysis comparing original handoff designs to implemented solutions.
+| Req ID | Historical Requirement (Q4 Visual Handoff) | Latest Approved Decision | Implementation Evidence | Verification Status |
+|--------|---------------------------------------------|-------------------------|------------------------|---------------------|
+| HDR-01 | Brand and page identity | Package 2A: Global Header | PR #8 | Pending Reconciliation |
+| HDR-02 | Header utility actions | Package 2A: Create & Submit, Resources | PR #8 | Pending Reconciliation |
+| HDR-03 | Username and account area | Unknown | Unknown | Pending Reconciliation |
+| SRC-01 | Live autocomplete search | Manual Apply workflow (Nov 23, 2026) | Package 3A | Superseded - Pending Reconciliation |
+| SRC-02 | Product and topic filters | Package 3A: Product, TDP, Sales Tactic, Creator, Format, etc. | PR #11 | Pending Reconciliation |
+| SRC-03 | Results, reset and empty states | Package 3A: Apply, Reset, pending indication | PR #11 | Pending Reconciliation |
+| NAV-01 | Distinct content-type tabs | Package 3A: Browse by Experience cards | PR #11 | Superseded - Pending Reconciliation |
+| NAV-02 | Default and future pathways | Unknown | Unknown | Pending Reconciliation |
+| NAV-03 | Contextual description and action | Unknown | Unknown | Pending Reconciliation |
+| DISC-01 | Featured and Recently Added | Package 5A: Section-based Discover | Commits 480314a, 15dceee, e85908e | Pending Reconciliation |
+| DISC-02 | View All and card navigation | Package 5A: View all functionality | Commits 480314a, 15dceee, e85908e | Pending Reconciliation |
+| DISC-03 | Mixed-content discovery | Package 5A: Multi-tag section membership | Commits 480314a, 15dceee, e85908e | Pending Reconciliation |
+| CARD-01 | Title-first visual hero | Package 3B: Compact card layout | PR #12 | Pending Reconciliation |
+| CARD-02 | Small corner identity markers | Package 3B: Experience Type icons | PR #12 | Pending Reconciliation |
+| CARD-03 | Real-thumbnail alternate state | Unknown | Unknown | Pending Reconciliation |
+| CARD-04 | Clean supporting metadata | Package 3B: Metadata normalization | PR #12 | Pending Reconciliation |
+| DRW-01 | Compact hero and hierarchy | Package 3B: Summary-first drawer | PR #12 | Pending Reconciliation |
+| DRW-02 | Primary and secondary actions | Package 3B: CTA + Save/Copy/Selection | PR #12 | Pending Reconciliation |
+| DRW-03 | About this experience | Package 3B: About section | PR #12 | Pending Reconciliation |
+| DRW-04 | What was demo used in / Appears in | Deferred - Separate from Publish states | None | Future manual multi-select field |
+| DRW-05 | Condensed technical metadata | Package 3B: Collapsible metadata | PR #12 | Pending Reconciliation |
+| DRW-06 | Related content / More like this | Deferred | None | Out of scope |
+| SAVE-01 | Saved Demos experience | Baseline | Pre-package baseline | Pending Reconciliation |
+| SAVE-02 | Add to selection | Package 3B: Selection Mode | PR #12 | Pending Reconciliation |
+| TYPE-01 | Interactive Demos | Package 1: Interactive Demo classification | ccec7b6 | Pending Reconciliation |
+| TYPE-02 | Video Demos | Package 1: Video Demo classification | ccec7b6 | Pending Reconciliation |
+| TYPE-03 | YouTube collection | Package 1: YouTube classification | ccec7b6 | Pending Reconciliation |
+| TYPE-04 | Livestreams | Unknown | Unknown | Pending Reconciliation |
+| TYPE-05 | Other types / unindexed | Unknown | Unknown | Pending Reconciliation |
+| DATA-01 | Shared versus specific fields | Unknown | Unknown | Pending Reconciliation |
+| DATA-02 | Repository ownership split | Baseline: Request_Master vs YouTube_Responses | Architecture | Pending Reconciliation |
+| QA-01 | Core UX acceptance tests | Package verification checklists | Various | Partial - Packages 2A, 4 only |
+| QA-02 | Tracking / future iteration | Unknown | Unknown | Pending Reconciliation |
+
+**Note**: This is a preliminary mapping. Full reconciliation requires comparing each original Q4 Visual Handoff design to approved product decisions and implementation evidence. Many original designs have been superseded or modified.
 
 ---
 
@@ -160,10 +166,10 @@ Package 1 (Content Type Foundation)
 
 ## Parallel Workstreams
 
-### Beta Feedback (PR #13)
+### Hub Beta Feedback (PR #13)
 **Purpose**: Address user feedback between Package 3B and Package 4  
 **Merged**: 2026-11-30 (PR #13)  
-**Package Label**: ⚠️ "Package 2B" label used in earlier documentation but not confirmed in PR #13 body - exact package mapping unresolved  
+**Scope**: Hub Discovery interface improvements only - **Separate from Package 2B**  
 **Changes**:
 - Content Type toggle to deselect (fix)
 - Filter discoverability enhancement (More Filters button icon, chevron, helper text)
@@ -171,6 +177,18 @@ Package 1 (Content Type Foundation)
 
 **Integration**: Runs parallel to Package 3A/3B but merged before Package 4  
 **Note**: PR #13 built on Package 3B branch, contains both beta feedback AND Package 3B changes per PR body investigation
+
+### Package 2B: Global Header for Intake and Status Tracker
+**Approved**: November 17, 2026  
+**Scope**: 
+- Phase 1: Shared Global Header component for Intake and Status Tracker applications
+- Theme integration deferred
+- Preserve: Gemini, Submission, Lifecycle, and Permissions features
+- No backend workflow changes
+
+**Status**: ⚠️ Implementation and deployment status unknown - requires Intake repository evidence  
+**Repository**: rubyyyyyang/interactive-experience-intake  
+**Note**: Track separately from Hub PR #13 - different scope and repository
 
 ### Performance Investigation
 **Purpose**: Measure and optimize Discovery performance  

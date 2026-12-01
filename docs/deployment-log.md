@@ -81,12 +81,12 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 
 ---
 
-### Beta Feedback (PR #13)
+### Hub Beta Feedback (PR #13)
 
 **Git Status**:
 - Merged: ✅ 2026-11-30 (PR #13)
 - Branch: main
-- Package Label: ⚠️ "Package 2B" used in earlier docs but not confirmed in PR - mapping unresolved
+- Scope: Hub Discovery interface only - **Separate from Package 2B**
 
 **DEV Deployment**:
 - Status: ⚠️ Unknown
@@ -100,6 +100,30 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 - Performance investigation diagnostic tools
 
 **Note**: PR #13 built on Package 3B branch per PR body
+
+---
+
+### Package 2B: Global Header for Intake and Status Tracker
+
+**Approved**: November 17, 2026
+
+**Scope**:
+- Phase 1: Shared Global Header component for Intake and Status Tracker
+- Theme integration deferred
+- Preserve: Gemini, Submission, Lifecycle, Permissions
+- No backend workflow changes
+
+**Git Status**:
+- Repository: rubyyyyyang/interactive-experience-intake
+- Status: ⚠️ Unknown - requires Intake repository evidence
+
+**DEV Deployment**:
+- Status: ⚠️ Unknown - requires Intake repository verification
+
+**Production Deployment**:
+- Status: ⚠️ Unknown
+
+**Note**: Track separately from Hub Beta Feedback PR #13 - different scope and repository
 
 ---
 

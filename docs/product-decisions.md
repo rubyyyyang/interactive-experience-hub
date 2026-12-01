@@ -19,10 +19,14 @@
 
 **Decision**: Require explicit "Apply" button click to reload results after filter changes  
 **Rationale**: Prevents excessive backend requests while users explore filter combinations  
-**Supersedes**: Original Q4 Visual Handoff live autocomplete design  
+**Supersedes**: SRC-01 "Live autocomplete search" from Q4 Visual Handoff  
 **Source**: Package 3A scope accepted November 23, 2026 (PR #11 created 2026-11-23)  
 **Evidence**: VERIFICATION_REPORT.md, Package 3A implementation  
 **Status**: ✅ Implemented and merged (2026-11-24)
+
+**Original Design (SRC-01)**: Progressive result refinement with live autocomplete as user types  
+**Approved Change**: Manual Apply button with pending state indication  
+**Trade-off**: Extra click required, but reduces server load and allows filter exploration
 
 **Details**:
 - Search typing, Quick Filter clicks, Browse clicks, More Filters changes all mark pending
@@ -144,9 +148,9 @@
 
 ### Live Search vs Manual Apply
 
-**Original Requirement (SRC-02)**: Live autocomplete with progressive refinement  
-**Implemented Solution**: Manual Apply workflow  
-**Status**: ⚠️ Superseded by product decision (not documented when/why)
+**Original Requirement (SRC-01)**: Live autocomplete search with progressive refinement  
+**Implemented Solution**: Manual Apply workflow (approved November 23, 2026)  
+**Status**: ✅ Superseded by Package 3A product decision
 
 **Implications**:
 - Original design expected real-time result updates as user types
@@ -181,6 +185,19 @@
 
 **Recommendation**: Consider making configurable in future if usage data supports it
 
+### View All Behavior (Package 5A)
+
+**Current Implementation**: Clears search text and all other filters, shows only selected section tag  
+**Proposed Behavior**: Show complete selected section (preserve all matching records)  
+**Status**: ⚠️ Pending product confirmation
+
+**Question**: Should View all show:
+- **Option A** (current): Section tag only, all other filters cleared
+- **Option B** (proposed): Complete section results without clearing existing filters
+
+**Impact**: Affects whether users see filtered subset of section or complete section contents  
+**Recommendation**: Clarify original approval or confirm current behavior as intended
+
 ### YouTube Record ID Format
 
 **Decision**: Use "yt-{rowNumber}" format for YouTube records  
@@ -190,6 +207,17 @@
 **Note**: This is both a product decision (ID format visible in URLs) and architecture decision (data model)
 
 ---
+
+### Appears In vs Publish States (Package 5A)
+
+**Decision**: "Appears in" is a separate future feature from "Publish states"  
+**Status**: ⚠️ Deferred
+
+**Publish States**: Comma-separated tags for section organization (Featured, Latest, custom tags)  
+**Appears In** (DRW-04): Manually maintained multi-select field showing where demo was used  
+**Distinction**: Publish states are curatorial/editorial; Appears in tracks actual usage context
+
+**Future Implementation**: Manual multi-select field, separate from automated section tagging
 
 ## Implementation-Derived Assumptions
 

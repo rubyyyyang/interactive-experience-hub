@@ -244,14 +244,21 @@ Explicitly deferred to future work:
 
 ### Scenario 2: Cross-Record Case-Insensitive Tag Matching
 
-**Setup**: Create test records with tags: "Featured", "featured", "FEATURED", "Latest", "latest", "Custom Tag"
+**Setup**: Create test records with tags:
+- Record A: "Featured, Latest"
+- Record B: "featured, Custom Tag"
+- Record C: "FEATURED, custom tag"
+- Record D: "Latest"
 
 **Verify**:
-- [ ] Only one "Featured" section appears (not three)
-- [ ] All records with featured/Featured/FEATURED appear in same section
-- [ ] Only one "Recently Added" section appears
+- [ ] Only one "Featured" section appears (not three separate sections)
+- [ ] Records A, B, C all appear in Featured section (case-insensitive grouping)
+- [ ] Only one "Recently Added" section appears (Latest tag)
+- [ ] Records A and D appear in Recently Added section
+- [ ] Only one "Custom Tag" section appears (not two for Custom Tag vs custom tag)
+- [ ] Records B and C appear in Custom Tag section
 - [ ] Display labels use canonical forms: "Featured", "Recently Added"
-- [ ] Custom tags preserve original capitalization
+- [ ] Custom tags preserve first-seen capitalization ("Custom Tag" if B processed before C)
 
 ### Scenario 3: View All Filter Application
 
@@ -262,8 +269,10 @@ Explicitly deferred to future work:
 - [ ] Applied filters bar shows "Section: Featured" chip
 - [ ] Results show only Featured records
 - [ ] Other filters cleared (product, format, etc.)
-- [ ] Search text preserved if present
+- [ ] Search text cleared (current implementation behavior)
 - [ ] "View all" for Latest shows "Section: Recently Added" chip
+
+**Note**: ⚠️ Current implementation clears search text. Proposed behavior is to show complete section. Pending product confirmation - see product-decisions.md
 
 ### Scenario 4: Filter State Preservation
 
@@ -290,14 +299,14 @@ Explicitly deferred to future work:
 **Setup**: 
 1. Start at Browse Catalog with no filters
 2. Apply filter (product: OpenShift)
-3. Click View all for Featured section (switches to catalog with Section: Featured)
-4. Click Discover tab
+3. Switch to Discover tab
+4. Click "View all" for Featured section (switches to catalog with Section: Featured)
 
 **Action**: Click browser Back button
 
 **Verify**:
-- [ ] Returns to Browse Catalog with Section: Featured filter
-- [ ] Applied filters bar shows "Section: Featured" chip
+- [ ] Returns to Discover view (not catalog)
+- [ ] Featured section visible
 
 **Action**: Click browser Back button again
 
@@ -309,6 +318,13 @@ Explicitly deferred to future work:
 
 **Verify**:
 - [ ] Returns to Browse Catalog with no filters (initial state)
+
+**Action**: Click browser Forward button twice
+
+**Verify**:
+- [ ] Returns to Discover view after two forward clicks
+
+**Status**: ⚠️ Browser history navigation unverified - requires DEV testing
 
 ### Scenario 6: URL State
 
@@ -329,6 +345,8 @@ Explicitly deferred to future work:
 - [ ] Section: Featured filter applied
 - [ ] Applied filters bar shows chip
 - [ ] Results show only Featured records
+
+**Status**: ⚠️ URL view state restoration unverified - requires DEV testing
 
 ### Scenario 7: More Filters Panel State
 
@@ -369,6 +387,8 @@ Explicitly deferred to future work:
 - [ ] 3 demos still selected (checkboxes checked, cards have selectable class)
 - [ ] Selection count shows "3 selected"
 - [ ] Export button enabled
+
+**Status**: ⚠️ Selection Mode state preservation unverified - requires DEV testing
 
 ### Scenario 9: Existing Card and Drawer Actions
 
