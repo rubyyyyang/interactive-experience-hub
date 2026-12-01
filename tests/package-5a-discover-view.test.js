@@ -386,7 +386,7 @@ test('renderAppliedFilters() shows publishStates chips', () => {
   );
   assertContains(renderFunc, 'filterState.publishStates', 'renderAppliedFilters should handle publishStates');
   assertContains(renderFunc, 'Section:', 'Should label publishStates chips as Section');
-  assertContains(renderFunc, 'Recently Added', 'Should display Latest as Recently Added in chips');
+  assertContains(renderFunc, 'getPublishStateDisplayLabel_', 'Should use helper to get display labels');
 });
 
 // View switching tests
@@ -552,10 +552,11 @@ test('applyStateParams_() clears stale filters', () => {
 test('switchView() pushes history state', () => {
   const switchFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function switchView(view, suppressHistory)'),
-    discoveryJsContent.indexOf('function switchView(view, suppressHistory)') + 3500
+    discoveryJsContent.indexOf('function switchView(view, suppressHistory)') + 4000
   );
   assertContains(switchFunc, 'pushFilterStateToHash_', 'Should push history state after view change');
   assertContains(switchFunc, '!SUPPRESS_HISTORY_PUSH', 'Should check suppression flag');
+  assertContains(switchFunc, 'flagSetByUs', 'Should track if flag was set by this call');
 });
 
 // Summary
