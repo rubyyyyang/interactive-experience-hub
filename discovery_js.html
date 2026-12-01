@@ -2314,6 +2314,7 @@ async function copyText(text){
           if (toolbarWrap) toolbarWrap.style.display = 'block';
           if (toolbar) toolbar.style.display = 'block';
           if (moreFiltersBtn) moreFiltersBtn.style.display = '';  // Restore
+          if (moreFiltersPanel) moreFiltersPanel.style.display = '';  // Restore panel state
           if (instantFilters) instantFilters.style.display = '';  // Restore
           if (discoverStrip) discoverStrip.style.display = 'block';
 
@@ -2380,7 +2381,7 @@ async function copyText(text){
             <div class="discoverSection">
               <div class="discoverSectionHeader">
                 <h2 class="discoverSectionTitle">${escapeHtml(displayLabel)}</h2>
-                <a href="#" class="discoverSectionViewAll" onclick="viewAllForTag(event, '${escapeAttr(tag)}')">
+                <a href="#" class="discoverSectionViewAll" data-section-tag="${escapeAttr(tag)}">
                   View all${totalCount > records.length ? ' (' + totalCount + ')' : ''}
                   <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
@@ -2400,6 +2401,17 @@ async function copyText(text){
         });
 
         container.innerHTML = html;
+
+        // Set up event delegation for View all links
+        container.querySelectorAll('.discoverSectionViewAll').forEach(link => {
+          link.addEventListener('click', function(event) {
+            event.preventDefault();
+            const tag = this.getAttribute('data-section-tag');
+            if (tag) {
+              viewAllForTag_(tag);
+            }
+          });
+        });
       }
 
       function renderDiscoverCard_(record) {
@@ -2410,9 +2422,7 @@ async function copyText(text){
         `;
       }
 
-      function viewAllForTag(event, tag) {
-        event.preventDefault();
-
+      function viewAllForTag_(tag) {
         // Clear search text
         const searchInput = getCachedElement('globalSearch');
         if (searchInput) searchInput.value = '';
@@ -2881,6 +2891,12 @@ function renderDrawerLink(label, url, actionLabel, recordId){
 
 
       function renderResults(res){
+        // Guard: only render catalog results if we're in catalog view
+        if (CURRENT_VIEW !== 'catalog') {
+          setResultsLoading(false);
+          return;
+        }
+
         setResultsLoading(false);
         const items = res.items || [];
         CURRENT_RESULTS = items.slice();

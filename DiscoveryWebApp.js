@@ -129,7 +129,7 @@ function getDiscoveryBootstrap() {
   const sh = getMasterSheet_();
   consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
-  const cacheKey = "bootstrap:" + versionKey;
+  const cacheKey = "bootstrap:v" + DISCOVERY_CACHE_SCHEMA_VERSION + ":" + versionKey;
 
   let dataPayload = getScriptCacheJson_(cacheKey);
   let expiresAt;
@@ -217,7 +217,7 @@ function getDiscoverSections() {
   const sh = getMasterSheet_();
   consumeDiscoveryDirty_();
   const versionKey = getDiscoverySheetVersion_(sh);
-  const cacheKey = "discover-sections:" + versionKey;
+  const cacheKey = "discover-sections:v" + DISCOVERY_CACHE_SCHEMA_VERSION + ":" + versionKey;
 
   let cached = getScriptCacheJson_(cacheKey);
 
@@ -1792,20 +1792,30 @@ function parsePublishStateTags_(publishStates) {
   const normalized = normalizeText_(publishStates);
   if (!normalized) return [];
 
-  // Split by comma and normalize each tag
+  // Split by comma and trim each tag
   const tags = normalized
     .split(',')
     .map(tag => tag.trim())
     .filter(tag => tag.length > 0);
 
-  // Remove duplicates while preserving order
-  const seen = new Set();
+  // Case-insensitive deduplication with canonical display labels
+  const canonicalMap = {
+    'featured': 'Featured',
+    'latest': 'Latest'
+  };
+
+  const seen = new Map(); // lowercase -> canonical form
   const unique = [];
+
   for (let i = 0; i < tags.length; i++) {
     const tag = tags[i];
-    if (!seen.has(tag)) {
-      seen.add(tag);
-      unique.push(tag);
+    const lowerTag = tag.toLowerCase();
+
+    if (!seen.has(lowerTag)) {
+      // Use canonical form if known, otherwise preserve original capitalization
+      const canonical = canonicalMap[lowerTag] || tag;
+      seen.set(lowerTag, canonical);
+      unique.push(canonical);
     }
   }
 

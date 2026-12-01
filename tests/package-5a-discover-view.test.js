@@ -53,7 +53,66 @@ function assertMatches(haystack, regex, message) {
   }
 }
 
+// Load production functions for behavioral tests
+const { loadAppsScriptFile } = require('./node-loader.js');
+const config = loadAppsScriptFile('./RM_Config.js');
+global.ENHANCED_CONFIG = config.ENHANCED_CONFIG;
+const utils = loadAppsScriptFile('./RM_Utils.js');
+global.normalizeText_ = utils.normalizeText_;
+const webapp = loadAppsScriptFile('./DiscoveryWebApp.js');
+
 console.log('\n=== Package 5A: Discover View Tests ===\n');
+
+// Behavioral tests - execute actual production functions
+test('parsePublishStateTags_() handles empty input', () => {
+  const result = webapp.parsePublishStateTags_(null);
+  assert(Array.isArray(result), 'Should return array');
+  assert(result.length === 0, 'Should return empty array for null');
+
+  const result2 = webapp.parsePublishStateTags_('');
+  assert(result2.length === 0, 'Should return empty array for empty string');
+});
+
+test('parsePublishStateTags_() parses single tag', () => {
+  const result = webapp.parsePublishStateTags_('Featured');
+  assert(Array.isArray(result), 'Should return array');
+  assert(result.length === 1, 'Should have one tag');
+  assert(result[0] === 'Featured', 'Should preserve Featured capitalization');
+});
+
+test('parsePublishStateTags_() parses comma-separated tags', () => {
+  const result = webapp.parsePublishStateTags_('Featured, Latest');
+  assert(result.length === 2, 'Should have two tags');
+  assert(result[0] === 'Featured', 'First tag should be Featured');
+  assert(result[1] === 'Latest', 'Second tag should be Latest');
+});
+
+test('parsePublishStateTags_() deduplicates case-insensitively', () => {
+  const result = webapp.parsePublishStateTags_('Featured, featured, FEATURED');
+  assert(result.length === 1, `Should deduplicate to one tag, got ${result.length}: ${JSON.stringify(result)}`);
+  assert(result[0] === 'Featured', `Should use canonical capitalization, got ${result[0]}`);
+});
+
+test('parsePublishStateTags_() preserves canonical forms', () => {
+  const result = webapp.parsePublishStateTags_('latest, Featured');
+  assert(result.length === 2, 'Should have two tags');
+  assert(result[0] === 'Latest', 'latest should become Latest');
+  assert(result[1] === 'Featured', 'Featured should stay Featured');
+});
+
+test('parsePublishStateTags_() preserves custom tag capitalization', () => {
+  const result = webapp.parsePublishStateTags_('Summit 2026, Custom Tag');
+  assert(result.length === 2, 'Should have two tags');
+  assert(result[0] === 'Summit 2026', 'Should preserve custom tag capitalization');
+  assert(result[1] === 'Custom Tag', 'Should preserve second custom tag');
+});
+
+test('parsePublishStateTags_() handles whitespace', () => {
+  const result = webapp.parsePublishStateTags_('  Featured  ,  Latest  ');
+  assert(result.length === 2, 'Should handle whitespace around tags');
+  assert(result[0] === 'Featured', 'Should trim whitespace');
+  assert(result[1] === 'Latest', 'Should trim second tag');
+});
 
 // Cache schema version tests
 test('Cache schema version incremented to 4', () => {
@@ -348,51 +407,64 @@ test('renderDiscoverSections_ populates RECORD_CACHE', () => {
 });
 
 // View all functionality tests
-test('viewAllForTag function defined', () => {
+test('viewAllForTag_ function defined', () => {
   assertContains(
     discoveryJsContent,
-    'function viewAllForTag(event, tag)',
-    'viewAllForTag function should exist'
+    'function viewAllForTag_(tag)',
+    'viewAllForTag_ function should exist'
   );
 });
 
-test('viewAllForTag clears search text', () => {
+test('viewAllForTag_ uses event delegation', () => {
+  assertContains(
+    discoveryJsContent,
+    'data-section-tag',
+    'Should use data-section-tag attribute'
+  );
+  assertContains(
+    discoveryJsContent,
+    "getAttribute('data-section-tag')",
+    'Should read tag from data attribute'
+  );
+});
+
+test('viewAllForTag_ clears search text', () => {
   const funcBody = discoveryJsContent.substring(
-    discoveryJsContent.indexOf('function viewAllForTag('),
-    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+    discoveryJsContent.indexOf('function viewAllForTag_('),
+    discoveryJsContent.indexOf('function viewAllForTag_(') + 900
   );
   assertContains(funcBody, ".value = ''", 'Should clear search input');
 });
 
-test('viewAllForTag clears all other filters', () => {
+test('viewAllForTag_ clears all other filters', () => {
   const funcBody = discoveryJsContent.substring(
-    discoveryJsContent.indexOf('function viewAllForTag('),
-    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+    discoveryJsContent.indexOf('function viewAllForTag_('),
+    discoveryJsContent.indexOf('function viewAllForTag_(') + 900
   );
   assertContains(funcBody, 'FILTER_DEFS.forEach', 'Should iterate through filter definitions');
   assertContains(funcBody, '= []', 'Should clear filter arrays');
 });
 
-test('viewAllForTag applies publishStates filter', () => {
+test('viewAllForTag_ applies publishStates filter', () => {
   const funcBody = discoveryJsContent.substring(
-    discoveryJsContent.indexOf('function viewAllForTag('),
-    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+    discoveryJsContent.indexOf('function viewAllForTag_('),
+    discoveryJsContent.indexOf('function viewAllForTag_(') + 900
   );
   assertContains(funcBody, 'filterState.publishStates = [tag]', 'Should set publishStates filter to clicked tag');
 });
 
-test('viewAllForTag switches to catalog', () => {
+test('viewAllForTag_ switches to catalog', () => {
   const funcBody = discoveryJsContent.substring(
-    discoveryJsContent.indexOf('function viewAllForTag('),
-    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+    discoveryJsContent.indexOf('function viewAllForTag_('),
+    discoveryJsContent.indexOf('function viewAllForTag_(') + 900
   );
   assertContains(funcBody, "switchView('catalog')", 'Should switch to catalog view');
 });
 
-test('viewAllForTag calls applySearchNow', () => {
+test('viewAllForTag_ calls applySearchNow', () => {
   const funcBody = discoveryJsContent.substring(
-    discoveryJsContent.indexOf('function viewAllForTag('),
-    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+    discoveryJsContent.indexOf('function viewAllForTag_('),
+    discoveryJsContent.indexOf('function viewAllForTag_(') + 900
   );
   assertContains(funcBody, 'applySearchNow()', 'Should apply the search/filter');
 });
