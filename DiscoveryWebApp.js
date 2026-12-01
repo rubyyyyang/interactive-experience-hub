@@ -234,40 +234,55 @@ function getDiscoverSections() {
   const facetMap = (bundle.facetMaps && bundle.facetMaps.publishStateTags) || {};
 
   // Build sections from facet map
+  // Facet keys are lowercase for case-insensitive grouping
+  // Display labels come from first record's publishStateTags (preserves original capitalization)
   const sections = [];
-  const tagDisplayMap = {
-    'Latest': 'Recently Added'
+  const displayLabelOverrides = {
+    'latest': 'Recently Added'
   };
 
-  for (const tag in facetMap) {
-    if (!facetMap.hasOwnProperty(tag)) continue;
+  for (const facetKey in facetMap) {
+    if (!facetMap.hasOwnProperty(facetKey)) continue;
 
-    const recordIds = facetMap[tag] || [];
+    const recordIds = facetMap[facetKey] || [];
     const records = [];
 
+    // Get display label from first record's publishStateTags
+    let displayLabel = null;
     for (let i = 0; i < recordIds.length && records.length < 8; i++) {
       const record = recordMap[String(recordIds[i])];
       if (record && record.isDiscoverable) {
+        // Find matching tag from record for display capitalization
+        if (!displayLabel && record.publishStateTags) {
+          for (let t = 0; t < record.publishStateTags.length; t++) {
+            if (normalizeText_(record.publishStateTags[t]).toLowerCase() === facetKey) {
+              displayLabel = record.publishStateTags[t];
+              break;
+            }
+          }
+        }
         records.push(stripDiscoveryInternalFields_(record));
       }
     }
 
     if (records.length > 0) {
+      // Use override if exists, otherwise first-seen capitalization
+      const finalLabel = displayLabelOverrides[facetKey] || displayLabel || facetKey;
       sections.push({
-        tag: tag,
-        displayLabel: tagDisplayMap[tag] || tag,
+        tag: facetKey, // lowercase for filtering
+        displayLabel: finalLabel,
         totalCount: recordIds.length,
         records: records
       });
     }
   }
 
-  // Sort sections: Featured first, Latest second, others alphabetically
+  // Sort sections: featured first, latest second, others alphabetically (lowercase comparison)
   sections.sort((a, b) => {
-    if (a.tag === 'Featured') return -1;
-    if (b.tag === 'Featured') return 1;
-    if (a.tag === 'Latest') return -1;
-    if (b.tag === 'Latest') return 1;
+    if (a.tag === 'featured') return -1;
+    if (b.tag === 'featured') return 1;
+    if (a.tag === 'latest') return -1;
+    if (b.tag === 'latest') return 1;
     return a.tag.localeCompare(b.tag);
   });
 

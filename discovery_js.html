@@ -294,10 +294,19 @@
         if (!params) return false;
         var applied = false;
 
-        // Restore view state first (before filters)
+        // Restore view state first (suppress history push during restoration)
         var targetView = params.view === 'discover' ? 'discover' : 'catalog';
         if (targetView !== CURRENT_VIEW) {
-          switchView(targetView);
+          switchView(targetView, true); // true = suppress history
+          applied = true;
+        }
+
+        // Clear search text if not in restored state
+        var searchEl = getCachedElement('globalSearch');
+        if (!params.q && searchEl) {
+          searchEl.value = '';
+        } else if (params.q && searchEl) {
+          searchEl.value = params.q;
           applied = true;
         }
 
@@ -305,34 +314,31 @@
         FILTER_DEFS.forEach(function(def) {
           if (!params[def.key]) {
             filterState[def.key] = [];
-          }
-        });
-        if (!params.publishStates) {
-          filterState.publishStates = [];
-        }
-
-        if (params.q) {
-          var el = getCachedElement('globalSearch');
-          if (el) { el.value = params.q; applied = true; }
-        }
-        FILTER_DEFS.forEach(function(def) {
-          if (params[def.key]) {
+          } else {
             filterState[def.key] = params[def.key].split(',');
             applied = true;
           }
         });
-        // Restore publishStates filter
-        if (params.publishStates) {
+
+        // Clear or restore publishStates filter
+        if (!params.publishStates) {
+          filterState.publishStates = [];
+        } else {
           filterState.publishStates = params.publishStates.split(',');
           applied = true;
         }
-        if (params.page) CURRENT_PAGE = parseInt(params.page, 10) || 1;
-        if (applied && targetView === 'catalog') {
+
+        // Reset page if not specified
+        CURRENT_PAGE = params.page ? parseInt(params.page, 10) || 1 : 1;
+
+        // Restore UI state
+        if (targetView === 'catalog') {
           renderTopFilters(FILTER_OPTIONS);
           reloadResults(CURRENT_PAGE);
-        } else if (applied && targetView === 'discover') {
+        } else if (targetView === 'discover') {
           renderTopFilters(FILTER_OPTIONS);
         }
+
         return applied;
       }
 
@@ -2288,10 +2294,13 @@ async function copyText(text){
       }
 
       // View switching logic
-      function switchView(view) {
+      var SUPPRESS_HISTORY_PUSH = false;
+
+      function switchView(view, suppressHistory) {
         if (CURRENT_VIEW === view) return;
 
         CURRENT_VIEW = view;
+        if (suppressHistory) SUPPRESS_HISTORY_PUSH = true;
 
         // Update tab visuals
         document.querySelectorAll('.viewTab').forEach(tab => {
@@ -2353,8 +2362,11 @@ async function copyText(text){
           }
         }
 
-        // Update URL to include view state
-        pushFilterStateToHash_(true);
+        // Update URL to include view state (unless suppressed during history restoration)
+        if (!SUPPRESS_HISTORY_PUSH) {
+          pushFilterStateToHash_(true);
+        }
+        SUPPRESS_HISTORY_PUSH = false;
 
         trackEvent('view_switch', { view });
       }
