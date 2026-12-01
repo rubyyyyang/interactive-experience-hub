@@ -73,107 +73,27 @@ test('Mixed-case tags across records produce one facet entry', () => {
   assert(tags2[1] === 'custom tag', 'Second custom tag preserves lowercase');
 });
 
-// Test 2: Case-insensitive facet map grouping
-test('Case-insensitive facet map groups all variants', () => {
-  // Simulate facet map population
-  const facetMap = {};
+// Test 2: getFacetRecordIds_ with case-insensitive mode
+test('getFacetRecordIds_ filters case-insensitively for publishStates', () => {
+  // Mock facet map with lowercase keys (as created by addPublishStateTagToFacetMap_)
+  const mockFacetMap = {
+    'featured': ['1', '2', '3'],
+    'custom tag': ['4', '5']
+  };
 
-  // Mock addPublishStateTagToFacetMap_ behavior
-  function addTag(tag, recordId) {
-    const normalized = global.normalizeText_(tag);
-    const key = normalized.toLowerCase();
-    if (!facetMap[key]) facetMap[key] = [];
-    facetMap[key].push(String(recordId));
-  }
+  // Extract getFacetRecordIds_ logic from source
+  const discoveryCode = require('fs').readFileSync('./DiscoveryWebApp.js', 'utf8');
+  const getFacetMatch = discoveryCode.match(/function getFacetRecordIds_\(facetMap, selectedValues, caseInsensitive\)\s*{[\s\S]*?^}/m);
+  assert(getFacetMatch, 'getFacetRecordIds_ function should exist in source');
 
-  addTag('Featured', '1');
-  addTag('featured', '2');
-  addTag('FEATURED', '3');
-  addTag('Custom Tag', '4');
-  addTag('custom tag', '5');
+  eval('var getFacetRecordIds_ = ' + getFacetMatch[0]);
 
-  // Should have 2 facet entries (featured, custom tag)
-  const keys = Object.keys(facetMap);
-  assert(keys.length === 2, `Should have 2 facet entries, got ${keys.length}: ${keys.join(', ')}`);
-  assert(facetMap['featured'].length === 3, 'Featured should have 3 records');
-  assert(facetMap['custom tag'].length === 2, 'Custom Tag should have 2 records');
-});
+  // Case-insensitive lookup (for publishStates)
+  const result1 = getFacetRecordIds_(mockFacetMap, ['Featured'], true);
+  assert(result1.length === 3, `Featured (capitalized) should match 'featured' key, got ${result1.length} records`);
 
-// Test 3: Featured and Latest ordering with lowercase keys
-test('Section ordering works with lowercase facet keys', () => {
-  const sections = [
-    { tag: 'custom tag', displayLabel: 'Custom Tag' },
-    { tag: 'latest', displayLabel: 'Recently Added' },
-    { tag: 'featured', displayLabel: 'Featured' },
-    { tag: 'another', displayLabel: 'Another' }
-  ];
-
-  // Sort using production logic
-  sections.sort((a, b) => {
-    if (a.tag === 'featured') return -1;
-    if (b.tag === 'featured') return 1;
-    if (a.tag === 'latest') return -1;
-    if (b.tag === 'latest') return 1;
-    return a.tag.localeCompare(b.tag);
-  });
-
-  assert(sections[0].tag === 'featured', 'Featured should be first');
-  assert(sections[1].tag === 'latest', 'Latest should be second');
-  assert(sections[2].tag === 'another', 'Another should be third (alphabetical)');
-  assert(sections[3].tag === 'custom tag', 'Custom Tag should be fourth (alphabetical)');
-
-  // Display labels preserved
-  assert(sections[0].displayLabel === 'Featured', 'Featured display label correct');
-  assert(sections[1].displayLabel === 'Recently Added', 'Latest displays as Recently Added');
-});
-
-// Test 4: History restoration clears absent parameters
-test('History restoration clears absent search and filters', () => {
-  // Simulate state restoration
-  const params1 = { q: 'demo', products: 'OpenShift', page: '2' };
-  const params2 = {}; // Empty params should clear everything
-
-  // After params1
-  let searchText = params1.q || '';
-  let products = params1.products ? params1.products.split(',') : [];
-  let page = params1.page ? parseInt(params1.page, 10) : 1;
-
-  assert(searchText === 'demo', 'Should restore search text');
-  assert(products.length === 1, 'Should restore products filter');
-  assert(page === 2, 'Should restore page');
-
-  // After params2 (empty state)
-  searchText = params2.q || '';
-  products = params2.products ? params2.products.split(',') : [];
-  page = params2.page ? parseInt(params2.page, 10) : 1;
-
-  assert(searchText === '', 'Should clear search text when absent');
-  assert(products.length === 0, 'Should clear products when absent');
-  assert(page === 1, 'Should reset to page 1 when absent');
-});
-
-// Test 5: History suppression flag behavior
-test('History suppression prevents redundant history entries', () => {
-  let historyPushed = false;
-  let suppressFlag = false;
-
-  // Simulate user-initiated view switch
-  suppressFlag = false;
-  if (!suppressFlag) {
-    historyPushed = true;
-  }
-  assert(historyPushed === true, 'User-initiated switch should push history');
-
-  // Simulate history restoration
-  historyPushed = false;
-  suppressFlag = true; // Set during restoration
-  if (!suppressFlag) {
-    historyPushed = true;
-  }
-  suppressFlag = false; // Reset after use
-
-  assert(historyPushed === false, 'History restoration should NOT push history');
-  assert(suppressFlag === false, 'Flag should be reset after use');
+  const result2 = getFacetRecordIds_(mockFacetMap, ['CUSTOM TAG'], true);
+  assert(result2.length === 2, `CUSTOM TAG (uppercase) should match 'custom tag' key, got ${result2.length} records`);
 });
 
 console.log(`\n=== TEST SUMMARY ===`);

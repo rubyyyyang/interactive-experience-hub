@@ -294,10 +294,13 @@
         if (!params) return false;
         var applied = false;
 
-        // Restore view state first (suppress history push during restoration)
+        // Suppress all history mutations during restoration
+        SUPPRESS_HISTORY_PUSH = true;
+
+        // Restore view state first
         var targetView = params.view === 'discover' ? 'discover' : 'catalog';
         if (targetView !== CURRENT_VIEW) {
-          switchView(targetView, true); // true = suppress history
+          switchView(targetView, true); // true = suppress history (redundant with global flag, but explicit)
           applied = true;
         }
 
@@ -338,6 +341,9 @@
         } else if (targetView === 'discover') {
           renderTopFilters(FILTER_OPTIONS);
         }
+
+        // Reset suppression flag after restoration completes
+        SUPPRESS_HISTORY_PUSH = false;
 
         return applied;
       }
@@ -2470,7 +2476,7 @@ async function copyText(text){
           filterState[def.key] = [];
         });
 
-        // Apply the tag as a publish states filter
+        // Apply the tag as a publish states filter (tag is lowercase from section)
         filterState.publishStates = [tag];
 
         // Switch to catalog view
@@ -2480,7 +2486,13 @@ async function copyText(text){
         renderTopFilters(FILTER_OPTIONS);
         applySearchNow();
 
-        const displayLabel = tag === 'Latest' ? 'Recently Added' : tag;
+        // Display label: lowercase 'latest' → 'Recently Added', otherwise capitalize first letter
+        var displayLabel = tag;
+        if (tag === 'latest') {
+          displayLabel = 'Recently Added';
+        } else if (tag === 'featured') {
+          displayLabel = 'Featured';
+        }
         showInfo('Viewing all "' + displayLabel + '" demos', 'Filter');
       }
 
@@ -2724,7 +2736,9 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           // Update URL and serve cached result
           const requestSeq = ++RESULTS_REQUEST_SEQ;
           FILTERS_HAVE_PENDING_CHANGES = false;
-          pushFilterStateToHash_(false);
+          if (!SUPPRESS_HISTORY_PUSH) {
+            pushFilterStateToHash_(false);
+          }
           LAST_RESULTS_REQUEST_KEY = requestKey;
           renderResults(cached);
           setResultsLoading(false);
@@ -2743,7 +2757,9 @@ function renderDrawerLink(label, url, actionLabel, recordId){
         // Update URL and start new request
         const requestSeq = ++RESULTS_REQUEST_SEQ;
         FILTERS_HAVE_PENDING_CHANGES = false;
-        pushFilterStateToHash_(false);
+        if (!SUPPRESS_HISTORY_PUSH) {
+          pushFilterStateToHash_(false);
+        }
         LAST_RESULTS_REQUEST_KEY = requestKey;
         setApplyButtonLoading_(true);
         setListLoading_(true);
@@ -2842,9 +2858,15 @@ function renderDrawerLink(label, url, actionLabel, recordId){
         });
 
         // Add publishStates chips (Section filter)
+        // Filter values are lowercase, convert to display labels
         const publishStatesValues = filterState.publishStates || [];
         publishStatesValues.forEach(value => {
-          const displayLabel = value === 'Latest' ? 'Recently Added' : value;
+          var displayLabel = value;
+          if (value === 'latest') {
+            displayLabel = 'Recently Added';
+          } else if (value === 'featured') {
+            displayLabel = 'Featured';
+          }
           appliedChips.push(`
             <div class="appliedFilterChip">
               Section: ${escapeHtml(displayLabel)}
