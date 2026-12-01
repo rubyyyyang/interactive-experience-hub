@@ -1,0 +1,488 @@
+# Package 5A: Discover View with Section-Based Browsing
+
+**Status**: 🔄 In Development  
+**Branch**: feature/package-5a-discover  
+**PR**: Pending creation  
+**Merged**: ❌ No  
+**DEV Verified**: ⏸️ Pending  
+**Production**: No
+
+---
+
+## Objective
+
+Add a new **Discover view** to the Interactive Experience Hub that organizes demos into horizontal scrolling sections based on their `Publish states` tags, complementing the existing Browse Catalog view with a more visually engaging, curated browsing experience.
+
+---
+
+## Frozen Scope
+
+### Core Requirements
+
+1. **Two-View System**
+   - Tab switcher between "Discover" and "Browse Catalog"
+   - Tabs positioned between page subtitle and search toolbar
+   - Browse Catalog as default view
+   - View state preserved when switching
+
+2. **Discover View Organization**
+   - Section-based layout with horizontal scrolling
+   - Each distinct `Publish states` tag creates a section automatically
+   - Featured section appears first
+   - Latest section appears second (displays as "Recently Added")
+   - Other sections sorted alphabetically by tag name
+   - Empty sections hidden automatically
+   - Up to 8 cards per section with horizontal scrolling
+   - Records with multiple tags appear in multiple sections
+
+3. **View All Functionality**
+   - Each section has "View all" link
+   - Clicking switches to Browse Catalog with that tag's filter applied
+   - Clears other filters to show complete tag results
+   - Preserves search text if present
+
+4. **Search Integration**
+   - Search input visible in Discover view
+   - Typing marks pending but doesn't switch views
+   - Clicking Apply or pressing Enter switches to Browse Catalog and executes search
+
+5. **Filter State Preservation**
+   - Option B: Preserve filter state when switching views
+   - Discover shows current search query
+   - Browse Catalog shows full filter state
+   - URL parameters include view state
+
+6. **Data Model Enhancement**
+   - Add `publishStateTags` array field to discovery record model
+   - Parse comma-separated tags from `Publish states` spreadsheet column
+   - Case-insensitive tag matching with canonical display forms
+   - Normalize whitespace and deduplicate tags
+   - Server-side filtering by publishStateTags via facet map
+
+7. **Cache Invalidation**
+   - Increment `DISCOVERY_CACHE_SCHEMA_VERSION` from 3 to 4
+   - Invalidate legacy caches containing records without publishStateTags field
+   - Cache keys include schema version for automatic rejection
+
+8. **Backend Endpoint**
+   - `getDiscoverSections()` returns compact section summaries
+   - Each section includes: tag, display label, record count, up to 8 records
+   - Response includes expiresAt for cache compatibility
+   - Preserves Package 4 compact caching semantics
+
+9. **Implementation Refinements** (Discovered During Development)
+   - Restore More Filters panel display state when returning to Browse Catalog
+   - Catalog UI guard: prevent renderResults() from rendering during Discover view
+   - Safe event binding: data-section-tag attributes with event delegation (not inline onclick)
+   - YouTube records added to publishStateTags facet map (corrected during review)
+
+---
+
+## Implementation
+
+### Backend Changes
+
+**DiscoveryWebApp.js**:
+- `parsePublishStateTags_()` - Parse and normalize tags with case-insensitive deduplication
+  - Canonical map: `{'featured': 'Featured', 'latest': 'Latest'}`
+  - Custom tags preserve first-seen capitalization
+  - Returns array of unique normalized tags
+- `publishStateTags` field added to discovery record model
+- `publishStateTags` facet map populated for Request_Master and YouTube records
+- `publishStates` parameter in `normalizeDiscoveryParams_()`
+- Server-side filtering by publishStateTags in `buildDiscoveryListResultFromBundle_()`
+- `getDiscoverSections()` endpoint:
+  - Groups records by publishStateTags
+  - Sorts: Featured first, Latest second, others alphabetical
+  - Limits to 8 records per section
+  - Maps "Latest" to "Recently Added" display label
+  - Returns compact section data with expiresAt
+- `DISCOVERY_CACHE_SCHEMA_VERSION` incremented from 3 to 4
+
+**Files Modified**: DiscoveryWebApp.js
+
+**Lines Changed**: ~200 insertions
+
+### Frontend Changes
+
+**discovery.html**:
+- View tab switcher between page subtitle and toolbar
+- Discover view container for section rendering
+
+**discovery_css.html**:
+- View tabs styling with active states and hover effects
+- Discover section layouts with horizontal scrolling
+- Card container styles (280px fixed width)
+- Section header and "View all" link styles
+
+**discovery_js.html**:
+- `CURRENT_VIEW` state variable (default: 'catalog')
+- `switchView(view)` - Toggle between Discover and Browse Catalog
+  - Shows/hides toolbar, filters, pagination, Browse by Experience
+  - Restores More Filters panel display state when returning to catalog
+  - Calls renderDiscoverView() or reloadResults() as appropriate
+- `renderDiscoverView()` - Fetch sections and build section-based layout
+  - Checks expiresAt before using cached data
+  - Populates RECORD_CACHE with section records
+  - Renders section headers, cards, and "View all" links
+- `renderDiscoverSections_(sections)` - Build section HTML
+  - Uses existing card renderer for consistent appearance
+  - Binds "View all" links with event delegation (data-section-tag)
+- `viewAllForTag_(tag)` - Handle "View all" clicks
+  - Clears search text and all other filters
+  - Sets `filterState.publishStates = [tag]`
+  - Switches to Browse Catalog
+  - Calls applySearchNow()
+- `applySearchNow()` - Enhanced to switch from Discover to Catalog when searching
+- `renderResults()` - Guard added: return early if `CURRENT_VIEW !== 'catalog'`
+- `filterState.publishStates` - Added to filter state management
+- `getFilters()` - Returns publishStates filter
+- `buildFilterStateObject_()` - Includes publishStates in URL state
+- `applyStateParams_()` - Restores publishStates from URL
+- `resetFilters()` - Clears publishStates
+- `renderAppliedFilters()` - Shows publishStates chips with "Section:" label and "Recently Added" display
+
+**Files Modified**: discovery.html, discovery_css.html, discovery_js.html
+
+**Lines Changed**: ~400 insertions
+
+### Test Coverage
+
+**tests/package-5a-discover-view.test.js** (47 tests):
+- 7 behavioral tests executing actual `parsePublishStateTags_()` function
+  - Empty input (null, empty string)
+  - Single tag parsing
+  - Comma-separated tags
+  - Case-insensitive deduplication
+  - Canonical form preservation
+  - Custom tag capitalization
+  - Whitespace handling
+- Cache schema version verification
+- parsePublishStateTags_ function structure tests
+- Record model includes publishStateTags field
+- Backend filter support (normalizeDiscoveryParams_, facetMaps, filtering)
+- Request_Master and YouTube records added to publishStateTags facet map
+- getDiscoverSections endpoint tests
+- Frontend filter integration (filterState, getFilters, URL state, chips)
+- View switching tests
+- renderDiscoverView function tests
+- viewAllForTag_ function tests (safe event binding verified)
+- applySearchNow catalog switch test
+
+**Files**: tests/package-5a-discover-view.test.js (391 lines)
+
+**Test Execution**: All 47 tests passing (`npm test`)
+
+---
+
+## Out of Scope
+
+Explicitly deferred to future work:
+
+- Repository schema changes
+- "Appears in" section showing which sections a record belongs to
+- "More like this" recommendations
+- Event and Topic filters in Discover view
+- Content type reclassification or new content types
+- Stable ID migration
+- Additional performance optimization beyond cache schema update
+
+---
+
+## Targeted Corrections
+
+### Correction Pass 1 (Commit 15dceee)
+
+**Issues Addressed**:
+1. INITIAL_RESULTS.index doesn't exist - Created getDiscoverSections() endpoint
+2. getFilters() missing publishStates - Added to return object
+3. Inline onclick with incorrect JSON quoting - Replaced with event delegation
+4. Missing Discover search-to-catalog transition - Added in applySearchNow()
+5. Section filter missing from applied chips - Added publishStates chip rendering
+6. View switching doesn't restore catalog state - Explicitly show/hide UI elements
+7. DISCOVER_INDEX no expiration - Added expiresAt tracking
+8. YouTube records not in publishStateTags facet map - Added loop to populate
+9. Placeholder tests - Replaced with 39 real structural tests
+
+**Evidence**: Commit 15dceee "fix(package-5a): Complete Discover View integration corrections"
+
+### Correction Pass 2 (Commit e85908e)
+
+**Issues Addressed**:
+1. Restore More Filters panel display state - Explicitly restore moreFiltersPanel.style.display
+2. Case-insensitive tag matching - Implemented canonical map with deduplication
+3. Safe event binding - Replaced inline onclick with data-section-tag + event delegation
+4. Invalidate legacy caches - Added schema version to cache keys
+5. Guard catalog UI visibility - Added CURRENT_VIEW check in renderResults()
+6. Behavioral tests - Added 7 tests executing actual parsePublishStateTags_() function
+7. viewAllForTag tests - Updated for renamed function (viewAllForTag_)
+8. Export parsePublishStateTags_ - Added to node-loader.js for test access
+
+**Evidence**: Commit e85908e "Package 5A: Targeted corrections - view state restoration, safe event binding, behavioral tests"
+
+---
+
+## DEV Acceptance Scenarios
+
+**Prerequisites**:
+- Package 5A code deployed to DEV Apps Script
+- DEV URL accessible
+- Test data includes records with Publish states tags (Featured, Latest, custom tags)
+
+### Scenario 1: Section Rendering
+
+**Setup**: Navigate to DEV Discovery page, click Discover tab
+
+**Verify**:
+- [ ] Featured section appears first (if records exist with Featured tag)
+- [ ] Recently Added section appears second (if records exist with Latest tag)
+- [ ] Other sections appear in alphabetical order by tag name
+- [ ] Empty sections not rendered
+- [ ] Each section shows up to 8 cards
+- [ ] Cards use existing compact layout (purple gradient, title-first, Experience Type icon)
+- [ ] Horizontal scrolling works if more than 8 cards visible at viewport width
+
+### Scenario 2: Cross-Record Case-Insensitive Tag Matching
+
+**Setup**: Create test records with tags: "Featured", "featured", "FEATURED", "Latest", "latest", "Custom Tag"
+
+**Verify**:
+- [ ] Only one "Featured" section appears (not three)
+- [ ] All records with featured/Featured/FEATURED appear in same section
+- [ ] Only one "Recently Added" section appears
+- [ ] Display labels use canonical forms: "Featured", "Recently Added"
+- [ ] Custom tags preserve original capitalization
+
+### Scenario 3: View All Filter Application
+
+**Setup**: In Discover view, click "View all" for Featured section
+
+**Verify**:
+- [ ] Switches to Browse Catalog view
+- [ ] Applied filters bar shows "Section: Featured" chip
+- [ ] Results show only Featured records
+- [ ] Other filters cleared (product, format, etc.)
+- [ ] Search text preserved if present
+- [ ] "View all" for Latest shows "Section: Recently Added" chip
+
+### Scenario 4: Filter State Preservation
+
+**Setup**: In Browse Catalog, apply search "demo" + product "OpenShift" + format "Interactive Demo"
+
+**Action**: Switch to Discover tab
+
+**Verify**:
+- [ ] Search box shows "demo"
+- [ ] Product and format filters remain set (check More Filters panel)
+- [ ] No results rendered (Discover shows sections, not filtered results)
+
+**Action**: Switch back to Browse Catalog
+
+**Verify**:
+- [ ] Search box still shows "demo"
+- [ ] Product "OpenShift" still selected
+- [ ] Format "Interactive Demo" still selected
+- [ ] Results match filter combination
+- [ ] Applied filters bar shows all 3 chips
+
+### Scenario 5: Browser Back/Forward Navigation
+
+**Setup**: 
+1. Start at Browse Catalog with no filters
+2. Apply filter (product: OpenShift)
+3. Click View all for Featured section (switches to catalog with Section: Featured)
+4. Click Discover tab
+
+**Action**: Click browser Back button
+
+**Verify**:
+- [ ] Returns to Browse Catalog with Section: Featured filter
+- [ ] Applied filters bar shows "Section: Featured" chip
+
+**Action**: Click browser Back button again
+
+**Verify**:
+- [ ] Returns to Browse Catalog with Product: OpenShift filter
+- [ ] Applied filters bar shows "Product: OpenShift" chip
+
+**Action**: Click browser Back button again
+
+**Verify**:
+- [ ] Returns to Browse Catalog with no filters (initial state)
+
+### Scenario 6: URL State
+
+**Setup**: In Discover view, copy URL from address bar
+
+**Action**: Open URL in new browser tab/window
+
+**Verify**:
+- [ ] Page loads with Discover view active (not Browse Catalog)
+- [ ] Tab indicator shows Discover as selected
+
+**Setup**: In Browse Catalog with Section: Featured filter, copy URL
+
+**Action**: Open URL in new tab
+
+**Verify**:
+- [ ] Page loads with Browse Catalog view active
+- [ ] Section: Featured filter applied
+- [ ] Applied filters bar shows chip
+- [ ] Results show only Featured records
+
+### Scenario 7: More Filters Panel State
+
+**Setup**: In Browse Catalog, expand More Filters panel
+
+**Action**: Switch to Discover tab
+
+**Verify**:
+- [ ] More Filters panel hidden (Discover doesn't show advanced filters)
+
+**Action**: Switch back to Browse Catalog
+
+**Verify**:
+- [ ] More Filters panel restored to expanded state
+- [ ] All dropdown selections preserved
+
+**Setup**: In Browse Catalog, keep More Filters panel collapsed
+
+**Action**: Switch to Discover and back
+
+**Verify**:
+- [ ] More Filters panel remains collapsed
+
+### Scenario 8: Selection Mode Compatibility
+
+**Setup**: In Browse Catalog, activate Selection Mode by checking 3 demo cards
+
+**Action**: Switch to Discover tab
+
+**Verify**:
+- [ ] Selection toolbar hidden in Discover
+- [ ] Selection count preserved (internal state)
+
+**Action**: Switch back to Browse Catalog
+
+**Verify**:
+- [ ] Selection toolbar visible
+- [ ] 3 demos still selected (checkboxes checked, cards have selectable class)
+- [ ] Selection count shows "3 selected"
+- [ ] Export button enabled
+
+### Scenario 9: Existing Card and Drawer Actions
+
+**Setup**: In Discover view, click card to open Detail Drawer
+
+**Verify**:
+- [ ] Drawer opens with same layout as Browse Catalog cards
+- [ ] Launch/Watch button works
+- [ ] Save button works (bookmark state syncs)
+- [ ] Copy Link button works
+- [ ] Add to selection button works (if Selection Mode active)
+- [ ] Edit in Arcade action visible for Interactive Demo only
+- [ ] Closing drawer returns to Discover view (not catalog)
+
+### Scenario 10: YouTube Records in Discover
+
+**Setup**: Ensure test data includes YouTube records with Publish states tags
+
+**Verify**:
+- [ ] YouTube records appear in appropriate sections
+- [ ] YouTube cards show "Watch Video" or "Watch on YouTube" button
+- [ ] YouTube cards do NOT show "Edit in Arcade" action
+- [ ] Clicking YouTube card opens Drawer successfully (tests record resolution)
+- [ ] YouTube record IDs follow "yt-{rowNumber}" format
+
+### Scenario 11: Cache Regression Prevention
+
+**Setup**: Clear browser cache, navigate to Discovery page
+
+**Action**: Check browser DevTools Network tab for getDiscoveryBootstrap call
+
+**Verify**:
+- [ ] Response includes records with publishStateTags array field
+- [ ] Response includes expiresAt timestamp
+- [ ] Cache version in response is 4 (or current)
+
+**Action**: Refresh page (should use cached data)
+
+**Verify**:
+- [ ] Console shows "⚡ Using cached bootstrap" or similar
+- [ ] Records still display correctly
+- [ ] Discover view sections render
+
+**Action**: Delete discovery_bootstrap_cache from LocalStorage, refresh
+
+**Verify**:
+- [ ] Records reload correctly
+- [ ] New cache entry has valid expiresAt
+- [ ] Package 4 compact caching still functional
+
+---
+
+## Browser Test Execution Status
+
+**Automated Tests**: ✅ All 47 tests passing  
+**Manual DEV Scenarios**: ⏸️ Pending execution
+
+**Execution Procedure**:
+1. Deploy Package 5A to DEV Apps Script
+2. Execute 11 DEV acceptance scenarios above
+3. Record results (pass/fail) for each scenario
+4. Document any issues found
+5. Fix issues and re-verify
+6. Update this document with verification date and sign-off
+
+**Verification Record** (to be completed):
+- Executed By: _____________
+- Date: _____________
+- Result: ⬜ PASS | ⬜ PASS with Notes | ⬜ FAIL
+- Notes: _____________
+
+---
+
+## Dependencies
+
+**Required Packages**:
+- Package 1: Content type classification (format field)
+- Package 2A: Global Header (layout foundation)
+- Package 3A: Filter UI (filterState architecture, applySearchNow)
+- Package 3B: Compact cards (card renderer used in sections)
+- Package 4: Performance caching (cache schema version 3, expiresAt semantics)
+
+**Concurrent Packages**: None (Package 5A is current development head)
+
+---
+
+## Deployment Notes
+
+**Pre-Deployment**:
+- ✅ All automated tests passing
+- ⏸️ DEV verification checklist execution pending
+- ⏸️ Manual browser scenarios pending
+- ❌ PR not yet created
+
+**Post-Deployment**:
+- Verify cache invalidation (old version 3 caches rejected)
+- Monitor for JavaScript errors in browser console
+- Verify section rendering with live data
+- Test view switching and filter preservation
+- Verify YouTube record display in sections
+
+**Rollback Plan**:
+- Revert cache schema version from 4 to 3
+- Remove getDiscoverSections() call from frontend
+- Hide Discover tab in discovery.html
+- Re-deploy previous main commit
+
+---
+
+## Related Documentation
+
+- Original commit: 480314a "Package 5A: Discover View with Section-Based Browsing"
+- Correction commit 1: 15dceee "fix(package-5a): Complete Discover View integration corrections"
+- Correction commit 2: e85908e "Package 5A: Targeted corrections - view state restoration, safe event binding, behavioral tests"
+- Roadmap: [docs/roadmap.md](../roadmap.md)
+- Product decisions: [docs/product-decisions.md](../product-decisions.md)
+- Deployment log: [docs/deployment-log.md](../deployment-log.md)
