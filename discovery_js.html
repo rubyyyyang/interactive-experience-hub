@@ -1444,28 +1444,31 @@ async function copyText(text){
 
 
       const BOOTSTRAP_CACHE_KEY = 'discovery_bootstrap_cache';
-      const BOOTSTRAP_CACHE_MAX_AGE = 30 * 60 * 1000;
 
       function getCachedBootstrap_() {
         try {
           const raw = localStorage.getItem(BOOTSTRAP_CACHE_KEY);
           if (!raw) return null;
           const cached = JSON.parse(raw);
-          if (Date.now() - (cached._ts || 0) > BOOTSTRAP_CACHE_MAX_AGE) {
+
+          // Respect shared expiration deadline from server
+          if (cached.expiresAt && Date.now() > cached.expiresAt) {
             localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
             return null;
           }
+
           return cached;
         } catch (e) { return null; }
       }
 
       function putCachedBootstrap_(bootstrap) {
         try {
+          // Store complete bootstrap including server-provided expiration deadline
           const toCache = {
             initial: bootstrap.initial,
             filterOptions: bootstrap.filterOptions,
             synonymMap: bootstrap.synonymMap,
-            _ts: Date.now(),
+            expiresAt: bootstrap.expiresAt, // Shared expiration deadline
           };
           localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(toCache));
         } catch (e) {}

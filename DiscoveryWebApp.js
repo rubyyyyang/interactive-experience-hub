@@ -154,12 +154,17 @@ function getDiscoveryBootstrap() {
     putScriptCacheJson_(cacheKey, dataPayload, ttl);
   }
 
+  // Calculate shared expiration deadline (seconds from now until midnight, capped at 5 min)
+  const ttlSeconds = calculateDateBoundaryTTL_();
+  const expiresAt = Date.now() + (ttlSeconds * 1000);
+
   return {
     me: me || "",
     isEditor,
     initial: dataPayload.initial,
     filterOptions: dataPayload.filterOptions,
     synonymMap: DISCOVERY_SEARCH_SYNONYMS,
+    expiresAt: expiresAt, // Client-side cache deadline
   };
 }
 
