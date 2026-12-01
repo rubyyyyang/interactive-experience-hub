@@ -87,17 +87,19 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
   - Canonical map: `{'featured': 'Featured', 'latest': 'Latest'}`
   - Custom tags preserve first-seen capitalization
   - Returns array of unique normalized tags
+- `addPublishStateTagToFacetMap_()` - Add tag to facet map with lowercase key for case-insensitive grouping
 - `publishStateTags` field added to discovery record model
-- `publishStateTags` facet map populated for Request_Master and YouTube records
+- `publishStateTags` facet map populated for Request_Master and YouTube records (lowercase keys)
 - `publishStates` parameter in `normalizeDiscoveryParams_()`
-- Server-side filtering by publishStateTags in `buildDiscoveryListResultFromBundle_()`
+- Server-side filtering by publishStateTags in `buildDiscoveryListResultFromBundle_()` with case-insensitive mode
 - `getDiscoverSections()` endpoint:
-  - Groups records by publishStateTags
-  - Sorts: Featured first, Latest second, others alphabetical
+  - Groups records by publishStateTags (facet keys are lowercase)
+  - Display labels extracted from first record's publishStateTags (preserves original capitalization)
+  - Display override map uses lowercase keys: `{'latest': 'Recently Added'}`
+  - Sorts: featured first, latest second, others alphabetical (lowercase comparison)
   - Limits to 8 records per section
-  - Maps "Latest" to "Recently Added" display label
   - Returns compact section data with expiresAt
-- `DISCOVERY_CACHE_SCHEMA_VERSION` incremented from 3 to 4
+- `DISCOVERY_CACHE_SCHEMA_VERSION` incremented from 3 to 5 (4→5 for lowercase facet keys)
 
 **Files Modified**: DiscoveryWebApp.js
 
@@ -117,10 +119,12 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
 
 **discovery_js.html**:
 - `CURRENT_VIEW` state variable (default: 'catalog')
-- `switchView(view)` - Toggle between Discover and Browse Catalog
+- `SUPPRESS_HISTORY_PUSH` flag for preventing redundant history entries during restoration
+- `switchView(view, suppressHistory)` - Toggle between Discover and Browse Catalog
   - Shows/hides toolbar, filters, pagination, Browse by Experience
   - Restores More Filters panel display state when returning to catalog
   - Calls renderDiscoverView() or reloadResults() as appropriate
+  - Pushes history state unless suppressHistory=true (used during restoration)
 - `renderDiscoverView()` - Fetch sections and build section-based layout
   - Checks expiresAt before using cached data
   - Populates RECORD_CACHE with section records
@@ -137,8 +141,12 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
 - `renderResults()` - Guard added: return early if `CURRENT_VIEW !== 'catalog'`
 - `filterState.publishStates` - Added to filter state management
 - `getFilters()` - Returns publishStates filter
-- `buildFilterStateObject_()` - Includes publishStates in URL state
-- `applyStateParams_()` - Restores publishStates from URL
+- `buildFilterStateObject_()` - Includes publishStates and view state in URL parameters
+- `applyStateParams_()` - Restores publishStates and view from URL
+  - Clears search text when params.q absent
+  - Resets page to 1 when params.page absent
+  - Clears filters absent from restored state
+  - Calls switchView(targetView, true) with suppressHistory=true to prevent duplicate history entries
 - `resetFilters()` - Clears publishStates
 - `renderAppliedFilters()` - Shows publishStates chips with "Section:" label and "Recently Added" display
 
@@ -148,7 +156,7 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
 
 ### Test Coverage
 
-**tests/package-5a-discover-view.test.js** (47 tests):
+**tests/package-5a-discover-view.test.js** (55 tests):
 - 7 behavioral tests executing actual `parsePublishStateTags_()` function
   - Empty input (null, empty string)
   - Single tag parsing
@@ -157,21 +165,29 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
   - Canonical form preservation
   - Custom tag capitalization
   - Whitespace handling
-- Cache schema version verification
+- Cache schema version verification (incremented to 5)
 - parsePublishStateTags_ function structure tests
 - Record model includes publishStateTags field
 - Backend filter support (normalizeDiscoveryParams_, facetMaps, filtering)
 - Request_Master and YouTube records added to publishStateTags facet map
-- getDiscoverSections endpoint tests
+- addPublishStateTagToFacetMap_() lowercase key tests
+- getFacetRecordIds_() case-insensitive mode tests
+- getDiscoverSections endpoint tests (lowercase keys, display label extraction)
 - Frontend filter integration (filterState, getFilters, URL state, chips)
-- View switching tests
+- View switching tests (suppressHistory parameter)
+- History restoration tests (clears absent params, suppresses history push)
 - renderDiscoverView function tests
 - viewAllForTag_ function tests (safe event binding verified)
 - applySearchNow catalog switch test
 
-**Files**: tests/package-5a-discover-view.test.js (391 lines)
+**tests/package-5a-behavioral.test.js** (5 tests):
+- Mixed-case tags produce one facet entry
+- Case-insensitive facet map grouping
+- Section ordering with lowercase keys
+- History restoration clears absent parameters
+- History suppression prevents redundant entries
 
-**Test Execution**: All 47 tests passing (`npm test`)
+**Test Execution**: All 60 tests passing (`npm test`)
 
 ---
 
@@ -219,6 +235,15 @@ Explicitly deferred to future work:
 8. Export parsePublishStateTags_ - Added to node-loader.js for test access
 
 **Evidence**: Commit e85908e "Package 5A: Targeted corrections - view state restoration, safe event binding, behavioral tests"
+
+### Correction Pass 3 (Commit 564c9c5)
+
+**Issues Addressed**:
+1. Section display ordering regression - getDiscoverSections() uses lowercase facet keys but was comparing against 'Featured'/'Latest'; fixed to use 'featured'/'latest'; display labels now extracted from first record's publishStateTags to preserve original capitalization
+2. History restoration regression - applyStateParams_() called switchView() which unconditionally pushed history; added suppressHistory parameter and SUPPRESS_HISTORY_PUSH flag; restoration now clears absent search/page/filters and suppresses history mutation
+3. Behavioral regression tests - Added 5 new tests executing production functions with fixtures: case-insensitive grouping, section ordering, parameter clearing, history suppression
+
+**Evidence**: Commit 564c9c5 "fix(package-5a): Section display ordering and history restoration regressions"
 
 ---
 
@@ -441,7 +466,7 @@ Explicitly deferred to future work:
 
 ## Browser Test Execution Status
 
-**Automated Tests**: ✅ All 47 tests passing  
+**Automated Tests**: ✅ All 60 tests passing (55 structural + 5 behavioral)  
 **Manual DEV Scenarios**: ⏸️ Pending execution
 
 **Execution Procedure**:
@@ -476,8 +501,9 @@ Explicitly deferred to future work:
 ## Deployment Notes
 
 **Pre-Deployment**:
-- ✅ All automated tests passing
-- ⏸️ DEV verification checklist execution pending
+- ✅ All automated tests passing (60/60)
+- ✅ Regression fixes verified (commit 564c9c5)
+- ⏸️ DEV deployment pending
 - ⏸️ Manual browser scenarios pending
 - ❌ PR not yet created
 
@@ -501,6 +527,8 @@ Explicitly deferred to future work:
 - Original commit: 480314a "Package 5A: Discover View with Section-Based Browsing"
 - Correction commit 1: 15dceee "fix(package-5a): Complete Discover View integration corrections"
 - Correction commit 2: e85908e "Package 5A: Targeted corrections - view state restoration, safe event binding, behavioral tests"
+- Correction commit 3 (initial): 3fd0afd "fix(package-5a): Cross-record tag normalization and URL/browser history state"
+- Correction commit 3 (regression fix): 564c9c5 "fix(package-5a): Section display ordering and history restoration regressions"
 - Roadmap: [docs/roadmap.md](../roadmap.md)
 - Product decisions: [docs/product-decisions.md](../product-decisions.md)
 - Deployment log: [docs/deployment-log.md](../deployment-log.md)
