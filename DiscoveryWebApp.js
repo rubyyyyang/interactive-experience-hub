@@ -213,6 +213,75 @@ function listDiscoveryPage(params) {
   return listDiscoveryPage_(params || {});
 }
 
+function getDiscoverSections() {
+  const sh = getMasterSheet_();
+  consumeDiscoveryDirty_();
+  const versionKey = getDiscoverySheetVersion_(sh);
+  const cacheKey = "discover-sections:" + versionKey;
+
+  let cached = getScriptCacheJson_(cacheKey);
+
+  // Reject expired cached payloads
+  if (cached && (!cached.expiresAt || typeof cached.expiresAt !== 'number' || Date.now() > cached.expiresAt)) {
+    cached = null;
+  }
+
+  if (cached) return cached;
+
+  const bundle = getDiscoveryIndexBundle_();
+  const recordMap = bundle.recordMap || {};
+  const facetMap = (bundle.facetMaps && bundle.facetMaps.publishStateTags) || {};
+
+  // Build sections from facet map
+  const sections = [];
+  const tagDisplayMap = {
+    'Latest': 'Recently Added'
+  };
+
+  for (const tag in facetMap) {
+    if (!facetMap.hasOwnProperty(tag)) continue;
+
+    const recordIds = facetMap[tag] || [];
+    const records = [];
+
+    for (let i = 0; i < recordIds.length && records.length < 8; i++) {
+      const record = recordMap[String(recordIds[i])];
+      if (record && record.isDiscoverable) {
+        records.push(stripDiscoveryInternalFields_(record));
+      }
+    }
+
+    if (records.length > 0) {
+      sections.push({
+        tag: tag,
+        displayLabel: tagDisplayMap[tag] || tag,
+        totalCount: recordIds.length,
+        records: records
+      });
+    }
+  }
+
+  // Sort sections: Featured first, Latest second, others alphabetically
+  sections.sort((a, b) => {
+    if (a.tag === 'Featured') return -1;
+    if (b.tag === 'Featured') return 1;
+    if (a.tag === 'Latest') return -1;
+    if (b.tag === 'Latest') return 1;
+    return a.tag.localeCompare(b.tag);
+  });
+
+  const result = {
+    sections: sections,
+    expiresAt: bundle.expiresAt
+  };
+
+  const remainingMs = bundle.expiresAt - Date.now();
+  const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+  putScriptCacheJson_(cacheKey, result, ttl);
+
+  return result;
+}
+
 function getDiscoveryRecord(recordId) {
   const id = String(recordId || "");
 
@@ -1223,6 +1292,13 @@ function getDiscoveryIndexBundle_(options) {
       addRecordToFacetMap_(facetMaps.salesTactics, ytItem.salesTactic, ytRecordId);
       addRecordToFacetMap_(facetMaps.creatorNames, ytItem.creatorNameClean, ytRecordId);
       addRecordToFacetMap_(facetMaps.formats, ytItem.format, ytRecordId);
+
+      // Add each publishStateTag separately to the facet map (YouTube records)
+      var ytPublishStateTags = ytItem.publishStateTags || [];
+      for (var yt_t = 0; yt_t < ytPublishStateTags.length; yt_t++) {
+        addRecordToFacetMap_(facetMaps.publishStateTags, ytPublishStateTags[yt_t], ytRecordId);
+      }
+
       addRecordToSearchIndex_(searchIndex, ytItem, ytRecordId);
     }
   }

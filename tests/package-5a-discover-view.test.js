@@ -1,232 +1,421 @@
 /**
- * Package 5A: Discover View Tests
- *
- * Tests for the Discover tab functionality including:
- * - Tab switching between Discover and Browse Catalog
- * - Section-based layout with publish-state tags
- * - View all functionality with filter application
- * - URL state management
- * - Cache schema versioning
+ * package-5a-discover-view.test.js
+ * Tests for Package 5A: Discover View
+ * Run with: npm test
  */
 
-const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
-describe('Package 5A: Discover View', function() {
+// Read source files
+const discoveryWebAppPath = path.join(__dirname, '..', 'DiscoveryWebApp.js');
+const discoveryWebAppContent = fs.readFileSync(discoveryWebAppPath, 'utf8');
 
-  describe('publishStateTags parsing', function() {
-    it('should parse single tag', function() {
-      const input = 'Featured';
-      const expected = ['Featured'];
-      // This would use parsePublishStateTags_() from DiscoveryWebApp.js
-      // In a real test, you'd import and test the actual function
-      assert.strictEqual(true, true); // Placeholder
-    });
+const discoveryJsPath = path.join(__dirname, '..', 'discovery_js.html');
+const discoveryJsContent = fs.readFileSync(discoveryJsPath, 'utf8');
 
-    it('should parse comma-separated tags', function() {
-      const input = 'Featured, Latest';
-      const expected = ['Featured', 'Latest'];
-      assert.strictEqual(true, true); // Placeholder
-    });
+// Test results
+const results = {
+  passed: 0,
+  failed: 0,
+  tests: []
+};
 
-    it('should handle empty input', function() {
-      const input = '';
-      const expected = [];
-      assert.strictEqual(true, true); // Placeholder
-    });
+function test(name, fn) {
+  try {
+    fn();
+    results.passed++;
+    results.tests.push({ name, status: 'PASS' });
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    results.failed++;
+    results.tests.push({ name, status: 'FAIL', error: e.message });
+    console.log(`✗ ${name}`);
+    console.log(`  Error: ${e.message}`);
+  }
+}
 
-    it('should normalize and deduplicate tags', function() {
-      const input = 'Featured, featured, Latest';
-      // Should normalize to ['Featured', 'Latest'] (case-insensitive dedup)
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
+function assert(condition, message) {
+  if (!condition) {
+    throw new Error(message || 'Assertion failed');
+  }
+}
 
-  describe('Cache schema versioning', function() {
-    it('should increment DISCOVERY_CACHE_SCHEMA_VERSION to 4', function() {
-      // Verify that the cache schema version was incremented
-      // This ensures old caches are invalidated
-      assert.strictEqual(true, true); // Placeholder - would check actual constant
-    });
+function assertContains(haystack, needle, message) {
+  if (!haystack.includes(needle)) {
+    throw new Error(message || `Expected content to include "${needle}"`);
+  }
+}
 
-    it('should include publishStateTags in discovery record model', function() {
-      // Verify that the publishStateTags field is present in records
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
+function assertMatches(haystack, regex, message) {
+  if (!regex.test(haystack)) {
+    throw new Error(message || `Expected content to match ${regex}`);
+  }
+}
 
-  describe('View switching', function() {
-    it('should start with Browse Catalog as default view', function() {
-      // Initial state should be catalog view
-      assert.strictEqual(true, true); // Placeholder
-    });
+console.log('\n=== Package 5A: Discover View Tests ===\n');
 
-    it('should switch to Discover view when tab is clicked', function() {
-      // Test that switchView('discover') shows Discover and hides Catalog
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should switch back to Catalog view', function() {
-      // Test that switchView('catalog') restores Catalog view
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should preserve filter state when switching views', function() {
-      // Set some filters in Catalog, switch to Discover, switch back
-      // Filters should be preserved (Option B from spec)
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('Discover section rendering', function() {
-    it('should group records by publishStateTags', function() {
-      // Test that records with the same tag appear in the same section
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should sort sections with Featured first, Latest second, others alphabetically', function() {
-      // Verify section ordering logic
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should hide empty sections', function() {
-      // Sections with no records should not be rendered
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should display up to 8 cards per section', function() {
-      // Even if section has 20 records, only show first 8
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should render "View all" link for each section', function() {
-      // Every section should have a View all action
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should handle records with multiple tags', function() {
-      // A record with tags ['Featured', 'Latest'] should appear in both sections
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('View all functionality', function() {
-    it('should switch to Browse Catalog view', function() {
-      // Clicking "View all" should switch to catalog view
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should apply publishStates filter for the clicked tag', function() {
-      // filterState.publishStates should be set to [tag]
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should clear other catalog filters', function() {
-      // Other filters (formats, products, etc.) should be cleared
-      // Only search text should be preserved if present
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should show all records with the selected tag', function() {
-      // The catalog should show all records matching the tag, not just 8
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('Search behavior from Discover', function() {
-    it('should switch to Browse Catalog when Apply is clicked', function() {
-      // Entering search text and clicking Apply from Discover view
-      // should switch to Catalog view
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should preserve search text when switching views', function() {
-      // Search text entered in Discover should carry over to Catalog
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('URL state management', function() {
-    it('should include publishStates in URL hash', function() {
-      // When viewing all for a tag, URL should include publishStates parameter
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should restore publishStates filter from URL', function() {
-      // Loading page with publishStates in URL should apply the filter
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should preserve URL state across view switches', function() {
-      // Switching views should update/maintain URL hash correctly
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('Retired record exclusion', function() {
-    it('should not show retired records in Discover view', function() {
-      // Records with status='Retired' should not appear in sections
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should not show retired records when viewing all for a tag', function() {
-      // Even if a retired record has the tag, it shouldn't appear
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('Custom tags', function() {
-    it('should automatically create sections for new custom tags', function() {
-      // Adding a record with a new tag like "Summit 2026" should create that section
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should sort custom tags alphabetically after Featured and Latest', function() {
-      // Custom tags like "Event X", "Demo Day", etc. should be alphabetical
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('Integration with existing features', function() {
-    it('should use existing card renderer', function() {
-      // Cards in Discover view should use the same renderCard() function
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should use existing detail drawer', function() {
-      // Clicking a card in Discover should open the same drawer as Catalog
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should respect selection mode', function() {
-      // Selection mode should work in Discover view
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should track analytics events', function() {
-      // View switching and View all clicks should track events
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
-
-  describe('Backend filter support', function() {
-    it('should include publishStates in normalized params', function() {
-      // normalizeDiscoveryParams_() should extract publishStates
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should build publishStateTags facet map', function() {
-      // Index bundle should include facetMaps.publishStateTags
-      assert.strictEqual(true, true); // Placeholder
-    });
-
-    it('should filter records by publishStateTags', function() {
-      // buildDiscoveryListResultFromBundle_() should apply tag filtering
-      assert.strictEqual(true, true); // Placeholder
-    });
-  });
+// Cache schema version tests
+test('Cache schema version incremented to 4', () => {
+  const versionMatch = discoveryWebAppContent.match(/const DISCOVERY_CACHE_SCHEMA_VERSION = (\d+)/);
+  assert(versionMatch, 'DISCOVERY_CACHE_SCHEMA_VERSION constant should exist');
+  const version = parseInt(versionMatch[1], 10);
+  assert(version === 4, `Cache schema version should be 4, got ${version}`);
 });
 
-// Note: These are placeholder tests demonstrating the test coverage
-// In a real implementation, these would use actual test fixtures and
-// mock the Google Apps Script environment to test the backend logic,
-// or use JSDOM to test the frontend behavior.
+test('Cache version comment documents publishStateTags', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'Version 4',
+    'Version 4 comment should exist'
+  );
+  assertContains(
+    discoveryWebAppContent,
+    'publishStateTags',
+    'Version 4 comment should mention publishStateTags'
+  );
+});
+
+// parsePublishStateTags_ function tests
+test('parsePublishStateTags_ function exists', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'function parsePublishStateTags_',
+    'parsePublishStateTags_ function should be defined'
+  );
+});
+
+test('parsePublishStateTags_ handles empty input', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'if (!publishStates) return []',
+    'Should return empty array for falsy input'
+  );
+});
+
+test('parsePublishStateTags_ splits by comma', () => {
+  assertContains(
+    discoveryWebAppContent,
+    ".split(',')",
+    'Should split tags by comma'
+  );
+});
+
+test('parsePublishStateTags_ normalizes tags', () => {
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function parsePublishStateTags_'),
+    discoveryWebAppContent.indexOf('function parsePublishStateTags_') + 600
+  );
+  assertContains(funcBody, '.trim()', 'Should trim whitespace from tags');
+  assertContains(funcBody, 'normalizeText_', 'Should normalize tag text');
+});
+
+test('parsePublishStateTags_ deduplicates tags', () => {
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function parsePublishStateTags_'),
+    discoveryWebAppContent.indexOf('function parsePublishStateTags_') + 600
+  );
+  assertContains(funcBody, 'seen', 'Should use Set for deduplication');
+  assertContains(funcBody, 'unique', 'Should build unique array');
+});
+
+// Record model tests
+test('Record includes publishStateTags field', () => {
+  assertMatches(
+    discoveryWebAppContent,
+    /publishStateTags[,\s]/,
+    'Record object should include publishStateTags field'
+  );
+});
+
+test('parsePublishStateTags_ called for each record', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'parsePublishStateTags_(publishStates)',
+    'Should call parsePublishStateTags_ with publishStates value'
+  );
+});
+
+// Backend filter support tests
+test('normalizeDiscoveryParams_ includes publishStates', () => {
+  const normalizeFunc = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function normalizeDiscoveryParams_'),
+    discoveryWebAppContent.indexOf('function normalizeDiscoveryParams_') + 1000
+  );
+  assertContains(normalizeFunc, 'publishStates:', 'Should include publishStates in normalized params');
+  assertContains(normalizeFunc, 'normalizeArray_(params.publishStates)', 'Should normalize publishStates array');
+});
+
+test('facetMaps includes publishStateTags', () => {
+  const facetMapsDeclaration = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('const facetMaps = {'),
+    discoveryWebAppContent.indexOf('const facetMaps = {') + 300
+  );
+  assertContains(facetMapsDeclaration, 'publishStateTags:', 'facetMaps should include publishStateTags');
+});
+
+test('Request_Master records added to publishStateTags facet map', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'const publishStateTags = item.publishStateTags',
+    'Should extract publishStateTags from item'
+  );
+  assertMatches(
+    discoveryWebAppContent,
+    /addRecordToFacetMap_\(facetMaps\.publishStateTags.*publishStateTags\[t\]/,
+    'Should add each tag to facet map'
+  );
+});
+
+test('YouTube records added to publishStateTags facet map', () => {
+  const ytSection = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('var ytSheet ='),
+    discoveryWebAppContent.indexOf('var ytSheet =') + 2500
+  );
+  assertContains(ytSection, 'ytPublishStateTags', 'Should handle YouTube publishStateTags');
+  assertMatches(
+    ytSection,
+    /addRecordToFacetMap_\(facetMaps\.publishStateTags.*ytPublishStateTags/,
+    'Should add YouTube tags to facet map'
+  );
+});
+
+test('buildDiscoveryListResultFromBundle_ filters by publishStateTags', () => {
+  const buildFunc = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function buildDiscoveryListResultFromBundle_'),
+    discoveryWebAppContent.indexOf('function buildDiscoveryListResultFromBundle_') + 2000
+  );
+  assertContains(buildFunc, 'const publishStates = normalized.publishStates', 'Should extract publishStates');
+  assertContains(buildFunc, 'facetMaps.publishStateTags, publishStates', 'Should apply publishStateTags filtering');
+});
+
+// getDiscoverSections endpoint tests
+test('getDiscoverSections function defined', () => {
+  assertContains(
+    discoveryWebAppContent,
+    'function getDiscoverSections()',
+    'getDiscoverSections function should exist'
+  );
+});
+
+test('getDiscoverSections uses cache with expiresAt', () => {
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function getDiscoverSections()'),
+    discoveryWebAppContent.indexOf('function getDiscoverSections()') + 2500
+  );
+  assertContains(funcBody, 'expiresAt', 'Should include expiresAt tracking');
+  assertContains(funcBody, 'getScriptCacheJson_', 'Should read from cache');
+  assertContains(funcBody, 'putScriptCacheJson_', 'Should write to cache');
+  assertContains(funcBody, 'Date.now() > cached.expiresAt', 'Should reject expired cache');
+});
+
+test('getDiscoverSections maps Latest to Recently Added', () => {
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function getDiscoverSections()'),
+    discoveryWebAppContent.indexOf('function getDiscoverSections()') + 2500
+  );
+  assertContains(funcBody, "'Latest': 'Recently Added'", 'Should map Latest to Recently Added display label');
+});
+
+test('getDiscoverSections limits to 8 records per section', () => {
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function getDiscoverSections()'),
+    discoveryWebAppContent.indexOf('function getDiscoverSections()') + 2500
+  );
+  assertContains(funcBody, 'records.length < 8', 'Should limit to 8 records per section');
+});
+
+test('getDiscoverSections sorts Featured first, Latest second', () => {
+  const funcBody = discoveryWebAppContent.substring(
+    discoveryWebAppContent.indexOf('function getDiscoverSections()'),
+    discoveryWebAppContent.indexOf('function getDiscoverSections()') + 2500
+  );
+  assertContains(funcBody, "tag === 'Featured'", 'Should check for Featured tag');
+  assertContains(funcBody, "tag === 'Latest'", 'Should check for Latest tag');
+  assertContains(funcBody, 'localeCompare', 'Should sort other tags alphabetically');
+});
+
+// Frontend filter integration tests
+test('filterState includes publishStates', () => {
+  assertContains(
+    discoveryJsContent,
+    'publishStates: []',
+    'filterState should include publishStates array'
+  );
+});
+
+test('getFilters() includes publishStates', () => {
+  const getFiltersFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function getFilters('),
+    discoveryJsContent.indexOf('function getFilters(') + 500
+  );
+  assertContains(getFiltersFunc, 'publishStates: filterState.publishStates', 'getFilters should return publishStates');
+});
+
+test('buildFilterStateObject_() includes publishStates', () => {
+  const buildFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function buildFilterStateObject_()'),
+    discoveryJsContent.indexOf('function buildFilterStateObject_()') + 800
+  );
+  assertContains(buildFunc, 'publishStates', 'buildFilterStateObject_ should handle publishStates');
+});
+
+test('applyStateParams_() restores publishStates', () => {
+  const applyFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function applyStateParams_('),
+    discoveryJsContent.indexOf('function applyStateParams_(') + 1000
+  );
+  assertContains(applyFunc, 'params.publishStates', 'applyStateParams_ should restore publishStates from URL');
+  assertContains(applyFunc, 'filterState.publishStates', 'Should set filterState.publishStates');
+});
+
+test('resetFilters() clears publishStates', () => {
+  const resetFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function resetFilters()'),
+    discoveryJsContent.indexOf('function resetFilters()') + 600
+  );
+  assertContains(resetFunc, 'filterState.publishStates = []', 'resetFilters should clear publishStates');
+});
+
+test('renderAppliedFilters() shows publishStates chips', () => {
+  const renderFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function renderAppliedFilters()'),
+    discoveryJsContent.indexOf('function renderAppliedFilters()') + 1800
+  );
+  assertContains(renderFunc, 'filterState.publishStates', 'renderAppliedFilters should handle publishStates');
+  assertContains(renderFunc, 'Section:', 'Should label publishStates chips as Section');
+  assertContains(renderFunc, 'Recently Added', 'Should display Latest as Recently Added in chips');
+});
+
+// View switching tests
+test('switchView function defined', () => {
+  assertContains(
+    discoveryJsContent,
+    'function switchView(view)',
+    'switchView function should exist'
+  );
+});
+
+test('CURRENT_VIEW defaults to catalog', () => {
+  assertContains(
+    discoveryJsContent,
+    "let CURRENT_VIEW = 'catalog'",
+    'CURRENT_VIEW should default to catalog'
+  );
+});
+
+test('switchView calls renderDiscoverView for discover', () => {
+  const switchFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function switchView(view)'),
+    discoveryJsContent.indexOf('function switchView(view)') + 2500
+  );
+  assertContains(switchFunc, 'renderDiscoverView()', 'Should call renderDiscoverView for discover view');
+});
+
+// Discover view rendering tests
+test('renderDiscoverView function defined', () => {
+  assertContains(
+    discoveryJsContent,
+    'function renderDiscoverView()',
+    'renderDiscoverView function should exist'
+  );
+});
+
+test('renderDiscoverView fetches from getDiscoverSections', () => {
+  const renderFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function renderDiscoverView()'),
+    discoveryJsContent.indexOf('function renderDiscoverView()') + 1200
+  );
+  assertContains(renderFunc, 'google.script.run', 'Should use google.script.run');
+  assertContains(renderFunc, 'getDiscoverSections', 'Should call getDiscoverSections endpoint');
+});
+
+test('renderDiscoverView checks expiration', () => {
+  const renderFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function renderDiscoverView()'),
+    discoveryJsContent.indexOf('function renderDiscoverView()') + 1200
+  );
+  assertContains(renderFunc, 'expiresAt', 'Should check expiresAt');
+  assertContains(renderFunc, 'Date.now()', 'Should compare with current time');
+});
+
+test('renderDiscoverSections_ populates RECORD_CACHE', () => {
+  const renderFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function renderDiscoverSections_'),
+    discoveryJsContent.indexOf('function renderDiscoverSections_') + 1800
+  );
+  assertContains(renderFunc, 'RECORD_CACHE.set', 'Should populate RECORD_CACHE with records');
+});
+
+// View all functionality tests
+test('viewAllForTag function defined', () => {
+  assertContains(
+    discoveryJsContent,
+    'function viewAllForTag(event, tag)',
+    'viewAllForTag function should exist'
+  );
+});
+
+test('viewAllForTag clears search text', () => {
+  const funcBody = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function viewAllForTag('),
+    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+  );
+  assertContains(funcBody, ".value = ''", 'Should clear search input');
+});
+
+test('viewAllForTag clears all other filters', () => {
+  const funcBody = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function viewAllForTag('),
+    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+  );
+  assertContains(funcBody, 'FILTER_DEFS.forEach', 'Should iterate through filter definitions');
+  assertContains(funcBody, '= []', 'Should clear filter arrays');
+});
+
+test('viewAllForTag applies publishStates filter', () => {
+  const funcBody = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function viewAllForTag('),
+    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+  );
+  assertContains(funcBody, 'filterState.publishStates = [tag]', 'Should set publishStates filter to clicked tag');
+});
+
+test('viewAllForTag switches to catalog', () => {
+  const funcBody = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function viewAllForTag('),
+    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+  );
+  assertContains(funcBody, "switchView('catalog')", 'Should switch to catalog view');
+});
+
+test('viewAllForTag calls applySearchNow', () => {
+  const funcBody = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function viewAllForTag('),
+    discoveryJsContent.indexOf('function viewAllForTag(') + 900
+  );
+  assertContains(funcBody, 'applySearchNow()', 'Should apply the search/filter');
+});
+
+// Search from Discover tests
+test('applySearchNow switches to catalog from Discover', () => {
+  const applyFunc = discoveryJsContent.substring(
+    discoveryJsContent.indexOf('function applySearchNow()'),
+    discoveryJsContent.indexOf('function applySearchNow()') + 600
+  );
+  assertContains(applyFunc, "CURRENT_VIEW === 'discover'", 'Should check if in discover view');
+  assertContains(applyFunc, "switchView('catalog')", 'Should switch to catalog before searching');
+});
+
+// Summary
+console.log(`\n=== TEST SUMMARY ===`);
+console.log(`Total: ${results.passed + results.failed}`);
+console.log(`Passed: ${results.passed}`);
+console.log(`Failed: ${results.failed}`);
+
+if (results.failed > 0) {
+  console.log(`\n✗ Some Package 5A tests failed`);
+  process.exit(1);
+} else {
+  console.log(`\n✓ All Package 5A tests passed`);
+}

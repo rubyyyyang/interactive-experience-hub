@@ -520,6 +520,11 @@
       }
 
       function applySearchNow() {
+        // If in Discover view, switch to catalog first
+        if (CURRENT_VIEW === 'discover') {
+          switchView('catalog');
+        }
+
         clearTimeout(searchTimeout);
         pendingSearches = [];
         FILTERS_HAVE_PENDING_CHANGES = false;
@@ -1937,6 +1942,7 @@ async function copyText(text){
           tdps: filterState.tdps,
           marketingPrograms: filterState.marketingPrograms,
           salesTactics: filterState.salesTactics,
+          publishStates: filterState.publishStates,
           page: page || CURRENT_PAGE,
           pageSize: 20,
         };
@@ -1947,6 +1953,7 @@ async function copyText(text){
         FILTER_DEFS.forEach(def => {
           filterState[def.key] = [];
         });
+        filterState.publishStates = []; // Reset publishStates filter
         renderTopFilters(FILTER_OPTIONS);
         clearInstantFilters();
         updateQuickFilterVisuals();
@@ -2274,17 +2281,25 @@ async function copyText(text){
 
         const discoverView = getCachedElement('discoverView');
         const catalogView = getCachedElement('resultsWrap');
-        const toolbarWrap = getCachedElement('toolbarWrap');
+        const toolbarWrap = document.querySelector('.toolbarWrap');
+        const toolbar = document.querySelector('.toolbar');
+        const moreFiltersPanel = document.querySelector('.moreFiltersPanel');
+        const instantFilters = document.querySelector('.instant-filters');
+        const moreFiltersBtn = getCachedElement('moreFiltersBtn');
         const discoverStrip = document.querySelector('.discover-strip');
         const appliedFiltersBar = getCachedElement('appliedFiltersBar');
         const summaryBar = document.querySelector('.summaryBar');
         const pager = getCachedElement('pager');
 
         if (view === 'discover') {
-          // Show Discover view, hide catalog elements
+          // Show Discover view, keep search row visible, hide other catalog elements
           if (discoverView) discoverView.style.display = 'block';
           if (catalogView) catalogView.style.display = 'none';
-          if (toolbarWrap) toolbarWrap.style.display = 'none';
+          if (toolbarWrap) toolbarWrap.style.display = 'block'; // Keep toolbar wrap
+          if (toolbar) toolbar.style.display = 'block'; // Keep toolbar for search
+          if (moreFiltersBtn) moreFiltersBtn.style.display = 'none'; // Hide more filters button
+          if (moreFiltersPanel) moreFiltersPanel.style.display = 'none'; // Hide filter panel
+          if (instantFilters) instantFilters.style.display = 'none'; // Hide quick filters
           if (discoverStrip) discoverStrip.style.display = 'none';
           if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
           if (summaryBar) summaryBar.style.display = 'none';
@@ -2293,14 +2308,25 @@ async function copyText(text){
           // Render Discover sections
           renderDiscoverView();
         } else {
-          // Show catalog view, hide Discover
+          // Show catalog view, restore all elements
           if (discoverView) discoverView.style.display = 'none';
           if (catalogView) catalogView.style.display = 'block';
           if (toolbarWrap) toolbarWrap.style.display = 'block';
+          if (toolbar) toolbar.style.display = 'block';
+          if (moreFiltersBtn) moreFiltersBtn.style.display = '';  // Restore
+          if (instantFilters) instantFilters.style.display = '';  // Restore
           if (discoverStrip) discoverStrip.style.display = 'block';
 
-          // Restore applied filters, summary, and pager if they were visible
-          // (these are managed by the existing catalog rendering logic)
+          // Restore summary and pager visibility based on results
+          // Applied filters bar is managed by renderAppliedFilters()
+          if (summaryBar) summaryBar.style.display = 'block';
+          renderAppliedFilters();
+
+          // Pager visibility is managed by renderResults
+          const totalPages = TOTAL_PAGES || 0;
+          if (pager && totalPages > 1) {
+            pager.style.display = 'flex';
+          }
         }
 
         trackEvent('view_switch', { view });
@@ -2310,70 +2336,73 @@ async function copyText(text){
         const container = getCachedElement('discoverSections');
         if (!container) return;
 
-        // Get the full index (all discoverable records)
-        if (!DISCOVER_INDEX) {
-          DISCOVER_INDEX = getAllDiscoverableRecords();
+        // Check if cached data is still valid
+        if (DISCOVER_INDEX && DISCOVER_INDEX.expiresAt && Date.now() < DISCOVER_INDEX.expiresAt) {
+          renderDiscoverSections_(DISCOVER_INDEX.sections);
+          return;
         }
 
-        const records = DISCOVER_INDEX;
+        // Show loading state
+        container.innerHTML = '<div style="padding:40px 0;text-align:center;color:var(--muted);">Loading sections...</div>';
 
-        // Group records by publishStateTags
-        const sections = new Map();
+        // Fetch Discover sections from backend
+        google.script.run
+          .withSuccessHandler(function(response) {
+            DISCOVER_INDEX = response;
+            renderDiscoverSections_(response.sections);
+          })
+          .withFailureHandler(function(error) {
+            container.innerHTML = '<p style="color:var(--muted);padding:40px 0;text-align:center;">Failed to load sections. Please try again.</p>';
+            console.error('Failed to load Discover sections:', error);
+          })
+          .getDiscoverSections();
+      }
 
-        records.forEach(record => {
-          const tags = record.publishStateTags || [];
-          if (tags.length === 0) return; // Skip records with no publish state tags
+      function renderDiscoverSections_(sections) {
+        const container = getCachedElement('discoverSections');
+        if (!container || !sections) return;
 
-          tags.forEach(tag => {
-            if (!sections.has(tag)) {
-              sections.set(tag, []);
-            }
-            sections.get(tag).push(record);
-          });
-        });
+        if (sections.length === 0) {
+          container.innerHTML = '<p style="color:var(--muted);padding:40px 0;text-align:center;">No sections to display</p>';
+          return;
+        }
 
-        // Sort sections: Featured first, Latest second, then alphabetically
-        const sortedSections = Array.from(sections.entries()).sort((a, b) => {
-          const [tagA] = a;
-          const [tagB] = b;
-
-          if (tagA === 'Featured') return -1;
-          if (tagB === 'Featured') return 1;
-          if (tagA === 'Latest') return -1;
-          if (tagB === 'Latest') return 1;
-
-          return tagA.localeCompare(tagB);
-        });
-
-        // Render sections
         let html = '';
-        sortedSections.forEach(([tag, sectionRecords]) => {
-          if (sectionRecords.length === 0) return; // Hide empty sections
+        sections.forEach(section => {
+          const displayLabel = section.displayLabel || section.tag;
+          const tag = section.tag;
+          const records = section.records || [];
+          const totalCount = section.totalCount || records.length;
 
-          const displayRecords = sectionRecords.slice(0, 8); // Show up to 8 cards
+          if (records.length === 0) return; // Skip empty sections
 
           html += `
             <div class="discoverSection">
               <div class="discoverSectionHeader">
-                <h2 class="discoverSectionTitle">${escapeHtml(tag)}</h2>
-                <a href="#" class="discoverSectionViewAll" onclick="viewAllForTag(event, ${JSON.stringify(tag)})">
-                  View all
+                <h2 class="discoverSectionTitle">${escapeHtml(displayLabel)}</h2>
+                <a href="#" class="discoverSectionViewAll" onclick="viewAllForTag(event, '${escapeAttr(tag)}')">
+                  View all${totalCount > records.length ? ' (' + totalCount + ')' : ''}
                   <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
                   </svg>
                 </a>
               </div>
               <div class="discoverSectionCards">
-                ${displayRecords.map(record => renderDiscoverCard(record)).join('')}
+                ${records.map(record => {
+                  // Populate record cache for drawer
+                  const recordId = String(record.recordId);
+                  RECORD_CACHE.set(recordId, record);
+                  return renderDiscoverCard_(record);
+                }).join('')}
               </div>
             </div>
           `;
         });
 
-        container.innerHTML = html || '<p style="color:var(--muted);padding:40px 0;text-align:center;">No sections to display</p>';
+        container.innerHTML = html;
       }
 
-      function renderDiscoverCard(record) {
+      function renderDiscoverCard_(record) {
         return `
           <div class="discoverSectionCard">
             ${renderCard(record)}
@@ -2381,33 +2410,14 @@ async function copyText(text){
         `;
       }
 
-      function getAllDiscoverableRecords() {
-        // Get all records from the index
-        if (!INITIAL_RESULTS || !INITIAL_RESULTS.index) return [];
-
-        const index = INITIAL_RESULTS.index;
-        const allRecords = [];
-
-        for (const recordId in index) {
-          if (index.hasOwnProperty(recordId)) {
-            const record = index[recordId];
-            if (record && record.isDiscoverable) {
-              allRecords.push(record);
-            }
-          }
-        }
-
-        return allRecords;
-      }
-
       function viewAllForTag(event, tag) {
         event.preventDefault();
 
-        // Switch to catalog view
-        switchView('catalog');
+        // Clear search text
+        const searchInput = getCachedElement('globalSearch');
+        if (searchInput) searchInput.value = '';
 
-        // Clear all filters except search
-        const searchText = (getCachedElement('globalSearch') || {}).value || '';
+        // Clear all filters
         FILTER_DEFS.forEach(function(def) {
           filterState[def.key] = [];
         });
@@ -2415,11 +2425,23 @@ async function copyText(text){
         // Apply the tag as a publish states filter
         filterState.publishStates = [tag];
 
+        // Switch to catalog view
+        switchView('catalog');
+
         // Refresh filter UI and apply
         renderTopFilters(FILTER_OPTIONS);
         applySearchNow();
 
-        showInfo(`Viewing all "${tag}" demos`, 'Filter');
+        const displayLabel = tag === 'Latest' ? 'Recently Added' : tag;
+        showInfo('Viewing all "' + displayLabel + '" demos', 'Filter');
+      }
+
+      // Handle search from Discover view
+      function applySearchFromDiscover() {
+        if (CURRENT_VIEW === 'discover') {
+          switchView('catalog');
+          applySearchNow();
+        }
       }
 
 function renderLinkRow(item){
@@ -2769,6 +2791,18 @@ function renderDrawerLink(label, url, actionLabel, recordId){
               </div>
             `);
           });
+        });
+
+        // Add publishStates chips (Section filter)
+        const publishStatesValues = filterState.publishStates || [];
+        publishStatesValues.forEach(value => {
+          const displayLabel = value === 'Latest' ? 'Recently Added' : value;
+          appliedChips.push(`
+            <div class="appliedFilterChip">
+              Section: ${escapeHtml(displayLabel)}
+              <button onclick="removeAppliedFilter('publishStates', '${escapeAttr(value)}')" title="Remove section filter" aria-label="Remove section filter">&times;</button>
+            </div>
+          `);
         });
 
         if (appliedChips.length > 0) {
