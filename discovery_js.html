@@ -1451,8 +1451,14 @@ async function copyText(text){
           if (!raw) return null;
           const cached = JSON.parse(raw);
 
-          // Respect shared expiration deadline from server
-          if (cached.expiresAt && Date.now() > cached.expiresAt) {
+          // Reject legacy entries: missing, invalid, or expired expiresAt
+          if (!cached.expiresAt || typeof cached.expiresAt !== 'number' || cached.expiresAt <= 0) {
+            localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
+            return null;
+          }
+
+          // Reject expired entries
+          if (Date.now() > cached.expiresAt) {
             localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
             return null;
           }

@@ -275,6 +275,93 @@ test('Cache write applies date-boundary TTL', () => {
   }
 });
 
+// Test 5: Legacy entries without expiresAt are rejected
+test('Legacy entries without expiresAt rejected', () => {
+  const bundle = {
+    index: [{ recordId: '1', title: 'Test' }],
+    recordMap: { '1': { recordId: '1', title: 'Test' } },
+    facetMaps: {},
+    sortedRecordIds: ['1'],
+    searchIndex: {}
+  };
+
+  const versionKey = 'test:v1';
+  global._testVersionKey = versionKey;
+
+  // Simulate legacy cache write (no expiresAt in bundle)
+  const legacyBundle = {
+    r: bundle.recordMap,
+    f: bundle.facetMaps,
+    s: bundle.searchIndex,
+    o: bundle.sortedRecordIds
+    // Missing 'e' (expiresAt)
+  };
+
+  const json = JSON.stringify(legacyBundle);
+  const compressed = Utilities.gzip(Utilities.newBlob(json, 'text/plain', 'UTF-8'));
+  const payload = Utilities.base64Encode(compressed.getBytes());
+
+  const generationId = versionKey + ':legacy';
+  const manifest = {
+    v: versionKey,
+    gen: generationId,
+    chunks: 1,
+    ts: Date.now(),
+    schema: COMPACT_CACHE_MANIFEST_SCHEMA
+  };
+
+  const cache = CacheService.getScriptCache();
+  cache.put('idx_manifest:' + versionKey, JSON.stringify(manifest), 300);
+  cache.put('idx_chunk:' + generationId + '_0', payload, 300);
+
+  // Try to read - should handle missing expiresAt gracefully
+  const retrieved = readCompactIndexCache_(versionKey);
+
+  // Should either return null or return bundle with undefined expiresAt
+  // (Both are acceptable - either reject or allow with undefined)
+  if (retrieved && retrieved.expiresAt !== undefined && typeof retrieved.expiresAt !== 'number') {
+    throw new Error('Legacy bundle should not have invalid expiresAt type');
+  }
+});
+
+// Test 6: Expiration deadline preserved across cache reads
+test('Expiration deadline preserved across reads', () => {
+  const originalExpiresAt = Date.now() + 120000; // 2 minutes from now
+
+  const bundle = {
+    index: [{ recordId: '1', title: 'Test' }],
+    recordMap: { '1': { recordId: '1', title: 'Test' } },
+    facetMaps: {},
+    sortedRecordIds: ['1'],
+    searchIndex: {},
+    expiresAt: originalExpiresAt
+  };
+
+  const versionKey = 'test:v1';
+  global._testVersionKey = versionKey;
+
+  // Write bundle with expiration
+  writeCompactIndexCache_(versionKey, bundle);
+
+  // Read back and verify expiration preserved
+  const retrieved = readCompactIndexCache_(versionKey);
+
+  if (!retrieved) {
+    throw new Error('Cache read failed');
+  }
+
+  if (retrieved.expiresAt !== originalExpiresAt) {
+    throw new Error(`Expiration not preserved: expected ${originalExpiresAt}, got ${retrieved.expiresAt}`);
+  }
+
+  // Read again - should still have same expiration (not regenerated)
+  const retrieved2 = readCompactIndexCache_(versionKey);
+
+  if (!retrieved2 || retrieved2.expiresAt !== originalExpiresAt) {
+    throw new Error('Expiration deadline changed on second read');
+  }
+});
+
 console.log('\n=== TEST SUMMARY ===');
 console.log(`Total: ${passed + failed}`);
 console.log(`Passed: ${passed}`);

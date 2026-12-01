@@ -131,6 +131,8 @@ function getDiscoveryBootstrap() {
   const cacheKey = "bootstrap:" + versionKey;
 
   let dataPayload = getScriptCacheJson_(cacheKey);
+  let expiresAt;
+
   if (!dataPayload) {
     const normalized = normalizeDiscoveryParams_({
       q: "",
@@ -145,18 +147,22 @@ function getDiscoveryBootstrap() {
     });
 
     const bundle = getDiscoveryIndexBundle_();
+
+    // Use expiration deadline from index bundle (set when bundle was created)
+    expiresAt = bundle.expiresAt;
+
     dataPayload = {
       initial: buildDiscoveryListResultFromBundle_(bundle, normalized),
       filterOptions: buildDiscoveryFilterOptionsFromBundle_(bundle),
+      expiresAt: expiresAt, // Store bundle's expiration deadline
     };
-    // Use date-boundary TTL to prevent extending stale Featured/Latest
+
     const ttl = calculateDateBoundaryTTL_();
     putScriptCacheJson_(cacheKey, dataPayload, ttl);
+  } else {
+    // Preserve original expiration deadline from cached entry
+    expiresAt = dataPayload.expiresAt;
   }
-
-  // Calculate shared expiration deadline (seconds from now until midnight, capped at 5 min)
-  const ttlSeconds = calculateDateBoundaryTTL_();
-  const expiresAt = Date.now() + (ttlSeconds * 1000);
 
   return {
     me: me || "",
@@ -164,7 +170,7 @@ function getDiscoveryBootstrap() {
     initial: dataPayload.initial,
     filterOptions: dataPayload.filterOptions,
     synonymMap: DISCOVERY_SEARCH_SYNONYMS,
-    expiresAt: expiresAt, // Client-side cache deadline
+    expiresAt: expiresAt, // Propagate original expiration deadline
   };
 }
 
@@ -273,8 +279,12 @@ function listDiscoveryPage_(params) {
   const cached = getScriptCacheJson_(cacheKey);
   if (cached) return cached;
 
-  const result = buildDiscoveryListResultFromBundle_(getDiscoveryIndexBundle_(), normalized);
-  // Use date-boundary TTL to prevent extending stale Featured/Latest
+  const bundle = getDiscoveryIndexBundle_();
+  const result = buildDiscoveryListResultFromBundle_(bundle, normalized);
+
+  // Add bundle's expiration deadline to result
+  result.expiresAt = bundle.expiresAt;
+
   const ttl = calculateDateBoundaryTTL_();
   putScriptCacheJson_(cacheKey, result, ttl);
   return result;
@@ -1152,6 +1162,10 @@ function getDiscoveryIndexBundle_(options) {
 
   index.sort(compareDiscoveryItems_);
 
+  // Calculate expiration deadline once when building index
+  const ttlSeconds = calculateDateBoundaryTTL_();
+  const expiresAt = Date.now() + (ttlSeconds * 1000);
+
   const bundle = {
     index,
     facetMaps,
@@ -1160,6 +1174,7 @@ function getDiscoveryIndexBundle_(options) {
       return String(item.recordId || "");
     }),
     searchIndex,
+    expiresAt, // Store original expiration deadline
   };
 
   const coldBuildMs = Date.now() - t_coldBuild;
@@ -2148,7 +2163,8 @@ function compactBundle_(bundle) {
     r: bundle.recordMap,
     f: bundle.facetMaps,
     s: bundle.searchIndex,
-    o: bundle.sortedRecordIds
+    o: bundle.sortedRecordIds,
+    e: bundle.expiresAt // Preserve expiration deadline
   };
 }
 
@@ -2161,7 +2177,8 @@ function reconstructBundle_(compact) {
     recordMap: compact.r,
     facetMaps: compact.f,
     sortedRecordIds: compact.o,
-    searchIndex: compact.s
+    searchIndex: compact.s,
+    expiresAt: compact.e // Restore expiration deadline
   };
 }
 
