@@ -583,8 +583,14 @@
         const cached = RESULTS_CACHE.get(requestKey);
         if (!cached) return null;
 
-        // Enforce original expiresAt instead of local TTL
-        if (cached.expiresAt && Date.now() > cached.expiresAt) {
+        // Reject missing, non-finite, or expired expiresAt
+        if (!cached.expiresAt || !Number.isFinite(cached.expiresAt)) {
+          RESULTS_CACHE.delete(requestKey);
+          return null;
+        }
+
+        // Treat Date.now() >= expiresAt as expired
+        if (Date.now() >= cached.expiresAt) {
           RESULTS_CACHE.delete(requestKey);
           return null;
         }
@@ -594,6 +600,12 @@
 
       function putCachedResults_(requestKey, value) {
         if (!requestKey || !value) return;
+
+        // Reject missing or non-finite expiresAt
+        if (!value.expiresAt || !Number.isFinite(value.expiresAt)) {
+          return; // Don't cache entries without valid expiration
+        }
+
         if (RESULTS_CACHE.size >= RESULTS_CACHE_MAX_SIZE) {
           const firstKey = RESULTS_CACHE.keys().next().value;
           RESULTS_CACHE.delete(firstKey);
@@ -2474,8 +2486,8 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           return;
         }
 
-        // Check for duplicate uncached request BEFORE incrementing sequence
-        if (requestKey === LAST_RESULTS_REQUEST_KEY && !callback) {
+        // Deduplicate only while same request is actively in flight
+        if (requestKey === LAST_RESULTS_REQUEST_KEY && SEARCH_IS_LOADING && !callback) {
           clearSearchStatus_();
           return;
         }
