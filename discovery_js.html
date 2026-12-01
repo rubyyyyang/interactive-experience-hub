@@ -582,21 +582,38 @@
       function getCachedResults_(requestKey) {
         const cached = RESULTS_CACHE.get(requestKey);
         if (!cached) return null;
-        if (Date.now() - cached.timestamp > RESULTS_CACHE_TTL_MS) {
+
+        // Reject missing, non-finite, or expired expiresAt
+        if (!cached.expiresAt || !Number.isFinite(cached.expiresAt)) {
           RESULTS_CACHE.delete(requestKey);
           return null;
         }
+
+        // Treat Date.now() >= expiresAt as expired
+        if (Date.now() >= cached.expiresAt) {
+          RESULTS_CACHE.delete(requestKey);
+          return null;
+        }
+
         return cached.value;
       }
 
       function putCachedResults_(requestKey, value) {
         if (!requestKey || !value) return;
+
+        // Reject missing or non-finite expiresAt
+        if (!value.expiresAt || !Number.isFinite(value.expiresAt)) {
+          return; // Don't cache entries without valid expiration
+        }
+
         if (RESULTS_CACHE.size >= RESULTS_CACHE_MAX_SIZE) {
           const firstKey = RESULTS_CACHE.keys().next().value;
           RESULTS_CACHE.delete(firstKey);
         }
+
+        // Store with original expiresAt from server response
         RESULTS_CACHE.set(requestKey, {
-          timestamp: Date.now(),
+          expiresAt: value.expiresAt, // Use server-provided deadline
           value: value,
         });
       }
@@ -1444,28 +1461,37 @@ async function copyText(text){
 
 
       const BOOTSTRAP_CACHE_KEY = 'discovery_bootstrap_cache';
-      const BOOTSTRAP_CACHE_MAX_AGE = 30 * 60 * 1000;
 
       function getCachedBootstrap_() {
         try {
           const raw = localStorage.getItem(BOOTSTRAP_CACHE_KEY);
           if (!raw) return null;
           const cached = JSON.parse(raw);
-          if (Date.now() - (cached._ts || 0) > BOOTSTRAP_CACHE_MAX_AGE) {
+
+          // Reject legacy entries: missing, invalid, or expired expiresAt
+          if (!cached.expiresAt || typeof cached.expiresAt !== 'number' || cached.expiresAt <= 0) {
             localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
             return null;
           }
+
+          // Reject expired entries
+          if (Date.now() > cached.expiresAt) {
+            localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
+            return null;
+          }
+
           return cached;
         } catch (e) { return null; }
       }
 
       function putCachedBootstrap_(bootstrap) {
         try {
+          // Store complete bootstrap including server-provided expiration deadline
           const toCache = {
             initial: bootstrap.initial,
             filterOptions: bootstrap.filterOptions,
             synonymMap: bootstrap.synonymMap,
-            _ts: Date.now(),
+            expiresAt: bootstrap.expiresAt, // Shared expiration deadline
           };
           localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(toCache));
         } catch (e) {}
@@ -1480,11 +1506,17 @@ async function copyText(text){
         if (bootstrap?.synonymMap) SYNONYM_MAP = bootstrap.synonymMap;
         seedRecordCache(INITIAL_RESULTS.items || []);
         try {
+          // Propagate bootstrap.expiresAt when seeding results cache
+          const resultsWithExpiration = {
+            ...INITIAL_RESULTS,
+            expiresAt: bootstrap?.expiresAt // Propagate original expiration deadline
+          };
+
           // Cache Bootstrap results with consistent key (matches getFilters)
           putCachedResults_(JSON.stringify({
             q: "", formats: [], products: [], creatorNames: [], tdps: [],
             marketingPrograms: [], salesTactics: [], page: 1, pageSize: 20,
-          }), INITIAL_RESULTS);
+          }), resultsWithExpiration);
         } catch (e) {}
 
         // Initialize account display after user email is loaded
@@ -2454,8 +2486,8 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           return;
         }
 
-        // Check for duplicate uncached request BEFORE incrementing sequence
-        if (requestKey === LAST_RESULTS_REQUEST_KEY && !callback) {
+        // Deduplicate only while same request is actively in flight
+        if (requestKey === LAST_RESULTS_REQUEST_KEY && SEARCH_IS_LOADING && !callback) {
           clearSearchStatus_();
           return;
         }

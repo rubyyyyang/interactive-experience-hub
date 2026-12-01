@@ -126,10 +126,13 @@ function getDiscoveryBootstrap() {
   const isEditor = isEditor_(me);
 
   const sh = getMasterSheet_();
+  consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey = "bootstrap:" + versionKey;
 
   let dataPayload = getScriptCacheJson_(cacheKey);
+  let expiresAt;
+
   if (!dataPayload) {
     const normalized = normalizeDiscoveryParams_({
       q: "",
@@ -144,11 +147,55 @@ function getDiscoveryBootstrap() {
     });
 
     const bundle = getDiscoveryIndexBundle_();
+
+    // Use expiration deadline from index bundle (set when bundle was created)
+    expiresAt = bundle.expiresAt;
+
     dataPayload = {
       initial: buildDiscoveryListResultFromBundle_(bundle, normalized),
       filterOptions: buildDiscoveryFilterOptionsFromBundle_(bundle),
+      expiresAt: expiresAt, // Store bundle's expiration deadline
     };
-    putScriptCacheJson_(cacheKey, dataPayload, DISCOVERY_WEBAPP_CONFIG.INDEX_CACHE_SECONDS);
+
+    // Cap write TTL to remaining time until expiresAt
+    const remainingMs = expiresAt - Date.now();
+    const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+    putScriptCacheJson_(cacheKey, dataPayload, ttl);
+  } else {
+    // Reject expired cached payloads
+    if (!dataPayload.expiresAt || typeof dataPayload.expiresAt !== 'number' || Date.now() > dataPayload.expiresAt) {
+      dataPayload = null;
+    }
+  }
+
+  // Rebuild if cache rejected
+  if (!dataPayload) {
+    const normalized = normalizeDiscoveryParams_({
+      q: "",
+      products: [],
+      events: [],
+      tdps: [],
+      marketingPrograms: [],
+      salesTactics: [],
+      creatorNames: [],
+      page: 1,
+      pageSize: DISCOVERY_WEBAPP_CONFIG.PAGE_SIZE,
+    });
+
+    const bundle = getDiscoveryIndexBundle_();
+    expiresAt = bundle.expiresAt;
+
+    dataPayload = {
+      initial: buildDiscoveryListResultFromBundle_(bundle, normalized),
+      filterOptions: buildDiscoveryFilterOptionsFromBundle_(bundle),
+      expiresAt: expiresAt,
+    };
+
+    const remainingMs = expiresAt - Date.now();
+    const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+    putScriptCacheJson_(cacheKey, dataPayload, ttl);
+  } else {
+    expiresAt = dataPayload.expiresAt;
   }
 
   return {
@@ -157,6 +204,7 @@ function getDiscoveryBootstrap() {
     initial: dataPayload.initial,
     filterOptions: dataPayload.filterOptions,
     synonymMap: DISCOVERY_SEARCH_SYNONYMS,
+    expiresAt: expiresAt, // Propagate original expiration deadline
   };
 }
 
@@ -254,6 +302,7 @@ function listDiscoveryPage_(params) {
     };
   }
 
+  consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey =
     "list:" +
@@ -261,11 +310,25 @@ function listDiscoveryPage_(params) {
     ":" +
     hashString_(JSON.stringify(normalized));
 
-  const cached = getScriptCacheJson_(cacheKey);
+  let cached = getScriptCacheJson_(cacheKey);
+
+  // Reject expired cached payloads
+  if (cached && (!cached.expiresAt || typeof cached.expiresAt !== 'number' || Date.now() > cached.expiresAt)) {
+    cached = null;
+  }
+
   if (cached) return cached;
 
-  const result = buildDiscoveryListResultFromBundle_(getDiscoveryIndexBundle_(), normalized);
-  putScriptCacheJson_(cacheKey, result, DISCOVERY_WEBAPP_CONFIG.LIST_CACHE_SECONDS);
+  const bundle = getDiscoveryIndexBundle_();
+  const result = buildDiscoveryListResultFromBundle_(bundle, normalized);
+
+  // Add bundle's expiration deadline to result
+  result.expiresAt = bundle.expiresAt;
+
+  // Cap write TTL to remaining time until expiresAt
+  const remainingMs = bundle.expiresAt - Date.now();
+  const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+  putScriptCacheJson_(cacheKey, result, ttl);
   return result;
 }
 
@@ -713,14 +776,28 @@ function intersectCandidateIds_(baseIds, nextIds) {
 
 function getDiscoveryFilterOptions_(bundleOpt) {
   const sh = getMasterSheet_();
+  consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey = "filterOptions:" + versionKey;
-  const cached = getScriptCacheJson_(cacheKey);
+  let cached = getScriptCacheJson_(cacheKey);
+
+  // Reject expired cached payloads
+  if (cached && (!cached.expiresAt || typeof cached.expiresAt !== 'number' || Date.now() > cached.expiresAt)) {
+    cached = null;
+  }
+
   if (cached) return cached;
 
   const bundle = bundleOpt || getDiscoveryIndexBundle_();
   const result = buildDiscoveryFilterOptionsFromBundle_(bundle);
-  putScriptCacheJson_(cacheKey, result, DISCOVERY_WEBAPP_CONFIG.FILTER_OPTIONS_CACHE_SECONDS);
+
+  // Preserve bundle's expiration deadline
+  result.expiresAt = bundle.expiresAt;
+
+  // Cap write TTL to remaining time until expiresAt
+  const remainingMs = bundle.expiresAt - Date.now();
+  const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+  putScriptCacheJson_(cacheKey, result, ttl);
   return result;
 }
 
@@ -976,7 +1053,15 @@ function getDiscoveryFacetMaps_() {
   return getDiscoveryIndexBundle_().facetMaps;
 }
 
-function getDiscoveryIndexBundle_() {
+/**
+ * Builds the unified discovery index from Request_Master + YouTube_Responses.
+ * @param {Object} options - Optional configuration
+ * @param {boolean} options.bypassCache - Skip all caches and force rebuild (for benchmarks)
+ */
+function getDiscoveryIndexBundle_(options) {
+  options = options || {};
+  const bypassCache = options.bypassCache || false;
+
   const sh = getMasterSheet_();
   const lastRow = sh.getLastRow();
   if (lastRow <= DISCOVERY_WEBAPP_CONFIG.HEADER_ROW) {
@@ -1000,19 +1085,35 @@ function getDiscoveryIndexBundle_() {
     };
   }
 
+  // Resolve DISCOVERY_DIRTY BEFORE capturing version key to ensure stale caches invalidated
+  consumeDiscoveryDirty_();
+
   const versionKey = getDiscoverySheetVersion_(sh);
-  try {
-    var cache = CacheService.getScriptCache();
-    if (cache.get("DISCOVERY_DIRTY")) {
-      cache.remove("DISCOVERY_DIRTY");
-      DISCOVERY_RUNTIME_MEMO.versionKey = "";
-      DISCOVERY_RUNTIME_MEMO.bundle = null;
-    }
-  } catch (err) {}
-  if (DISCOVERY_RUNTIME_MEMO.versionKey === versionKey && DISCOVERY_RUNTIME_MEMO.bundle) {
+
+  // Check runtime memo first (execution-scoped cache) - unless bypassing
+  if (!bypassCache && DISCOVERY_RUNTIME_MEMO.versionKey === versionKey && DISCOVERY_RUNTIME_MEMO.bundle) {
     return DISCOVERY_RUNTIME_MEMO.bundle;
   }
 
+  // Check persistent compact index cache - unless bypassing
+  if (!bypassCache) {
+    const t_cacheRead = Date.now();
+    const cached = readCompactIndexCache_(versionKey);
+    const cacheReadMs = Date.now() - t_cacheRead;
+
+    if (cached) {
+      console.log(`📦 Discovery index cache HIT (${cacheReadMs}ms retrieval)`);
+      DISCOVERY_RUNTIME_MEMO.versionKey = versionKey;
+      DISCOVERY_RUNTIME_MEMO.bundle = cached;
+      return cached;
+    }
+
+    console.log(`📦 Discovery index cache MISS (${cacheReadMs}ms check) - rebuilding...`);
+  } else {
+    console.log(`📦 Discovery index cache BYPASSED - forcing rebuild...`);
+  }
+
+  const t_coldBuild = Date.now();
   const headerMap = getHeaderMapFromSheet(sh, DISCOVERY_WEBAPP_CONFIG.HEADER_ROW);
   validateRequiredHeaders_(headerMap);
   const lastCol = sh.getLastColumn();
@@ -1114,6 +1215,10 @@ function getDiscoveryIndexBundle_() {
 
   index.sort(compareDiscoveryItems_);
 
+  // Calculate expiration deadline once when building index
+  const ttlSeconds = calculateDateBoundaryTTL_();
+  const expiresAt = Date.now() + (ttlSeconds * 1000);
+
   const bundle = {
     index,
     facetMaps,
@@ -1122,10 +1227,21 @@ function getDiscoveryIndexBundle_() {
       return String(item.recordId || "");
     }),
     searchIndex,
+    expiresAt, // Store original expiration deadline
   };
+
+  const coldBuildMs = Date.now() - t_coldBuild;
+  console.log(`🏗️ Discovery index cold build complete (${coldBuildMs}ms, ${index.length} records)`);
 
   DISCOVERY_RUNTIME_MEMO.versionKey = versionKey;
   DISCOVERY_RUNTIME_MEMO.bundle = bundle;
+
+  // Write to persistent compact index cache (non-blocking)
+  const t_cacheWrite = Date.now();
+  writeCompactIndexCache_(versionKey, bundle);
+  const cacheWriteMs = Date.now() - t_cacheWrite;
+  console.log(`💾 Discovery index cache write complete (${cacheWriteMs}ms overhead)`);
+
   return bundle;
 }
 
@@ -1154,12 +1270,221 @@ function bumpDiscoveryDataVersion_() {
   );
 }
 
+/**
+ * Consume DISCOVERY_DIRTY flag and invalidate existing versioned cache entries
+ * Call this before capturing version key to ensure stale caches are invalidated
+ */
+function consumeDiscoveryDirty_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get("DISCOVERY_DIRTY")) {
+      cache.remove("DISCOVERY_DIRTY");
+
+      // Bump authoritative data version to invalidate existing versioned cache entries
+      // This ensures bootstrap, list, filterOptions, and index caches become stale
+      bumpDiscoveryDataVersion_();
+
+      // Clear runtime memo
+      DISCOVERY_RUNTIME_MEMO.versionKey = "";
+      DISCOVERY_RUNTIME_MEMO.bundle = null;
+    }
+  } catch (err) {
+    // Suppress errors - cache access failures don't break Discovery
+  }
+}
+
 function forceInvalidateDiscoveryCache() {
   bumpDiscoveryDataVersion_();
-  try { CacheService.getScriptCache().remove("DISCOVERY_DIRTY"); } catch (_) {}
+  try {
+    CacheService.getScriptCache().remove("DISCOVERY_DIRTY");
+  } catch (_) {}
   DISCOVERY_RUNTIME_MEMO.versionKey = "";
   DISCOVERY_RUNTIME_MEMO.bundle = null;
+
+  // Note: Compact index cache auto-invalidates via version key mismatch
+  // No need to enumerate and delete chunks - version bump is sufficient
+
   console.log("Discovery cache invalidated");
+}
+
+/**
+ * Verify cached vs uncached search-result parity
+ * Reads actual serialized cache directly, compares before search mutation
+ * Safe for production use - does not modify records
+ */
+function verifyDiscoverySearchParity() {
+  console.log("=== Discovery Search Parity Verification ===\n");
+
+  // Get version key and clear runtime memo to force cache read
+  const sh = getMasterSheet_();
+  consumeDiscoveryDirty_();
+  const versionKey = getDiscoverySheetVersion_(sh);
+
+  DISCOVERY_RUNTIME_MEMO.versionKey = "";
+  DISCOVERY_RUNTIME_MEMO.bundle = null;
+
+  // Read actual serialized cache directly (not runtime memo)
+  console.log("1. Reading serialized cache directly...");
+  const cachedBundle = readCompactIndexCache_(versionKey);
+
+  if (!cachedBundle) {
+    console.log("✗ CACHE MISS - Cannot verify parity without valid cache");
+    return {
+      allMatch: false,
+      bundleMatch: false,
+      cacheHit: false,
+      queriesTested: 0,
+      timestamp: new Date().toISOString()
+    };
+  }
+
+  console.log(`✓ Cache hit for version ${versionKey}`);
+
+  // Clone cached bundle before search mutation
+  const cachedBundleSnapshot = {
+    recordMap: JSON.parse(JSON.stringify(cachedBundle.recordMap)),
+    facetMaps: JSON.parse(JSON.stringify(cachedBundle.facetMaps)),
+    searchIndex: JSON.parse(JSON.stringify(cachedBundle.searchIndex)),
+    sortedRecordIds: cachedBundle.sortedRecordIds.slice()
+  };
+
+  // Force rebuild to get genuinely uncached results
+  console.log("2. Getting uncached results (bypassing all caches)...");
+  const uncachedBundle = getDiscoveryIndexBundle_({ bypassCache: true });
+
+  // Clone uncached bundle before search mutation
+  const uncachedBundleSnapshot = {
+    recordMap: JSON.parse(JSON.stringify(uncachedBundle.recordMap)),
+    facetMaps: JSON.parse(JSON.stringify(uncachedBundle.facetMaps)),
+    searchIndex: JSON.parse(JSON.stringify(uncachedBundle.searchIndex)),
+    sortedRecordIds: uncachedBundle.sortedRecordIds.slice()
+  };
+
+  // Compare complete bundles BEFORE search execution
+  console.log("\n=== Parity Check Results ===");
+  let allMatch = true;
+
+  const bundleMatch = JSON.stringify(uncachedBundleSnapshot.recordMap) === JSON.stringify(cachedBundleSnapshot.recordMap) &&
+                      JSON.stringify(uncachedBundleSnapshot.facetMaps) === JSON.stringify(cachedBundleSnapshot.facetMaps) &&
+                      JSON.stringify(uncachedBundleSnapshot.searchIndex) === JSON.stringify(cachedBundleSnapshot.searchIndex) &&
+                      JSON.stringify(uncachedBundleSnapshot.sortedRecordIds) === JSON.stringify(cachedBundleSnapshot.sortedRecordIds);
+
+  console.log(`Bundle parity: ${bundleMatch ? '✓ MATCH' : '✗ MISMATCH'}`);
+  if (!bundleMatch) {
+    console.log("  Bundle structure differs between cached and uncached");
+    allMatch = false;
+  }
+
+  // Now execute normalized searches and compare responses
+  const testQueries = [
+    { q: "demo", products: [], events: [] },
+    { q: "openshift", products: ["OpenShift"], events: [] },
+    { q: "", products: [], events: ["Summit"] }
+  ];
+
+  console.log("\nSearch result parity:");
+  for (let i = 0; i < testQueries.length; i++) {
+    const params = testQueries[i];
+    const normalized = normalizeDiscoveryParams_(params);
+
+    const uncachedResult = buildDiscoveryListResultFromBundle_(uncachedBundle, normalized);
+    const cachedResult = buildDiscoveryListResultFromBundle_(cachedBundle, normalized);
+
+    // Compare normalized search responses
+    const responseMatch = JSON.stringify(uncachedResult) === JSON.stringify(cachedResult);
+
+    console.log(`Query ${i + 1}: ${responseMatch ? '✓ MATCH' : '✗ MISMATCH'} (${uncachedResult.totalRows} results)`);
+    if (!responseMatch) {
+      console.log(`  Uncached: ${uncachedResult.totalRows} total, ${uncachedResult.items.length} items`);
+      console.log(`  Cached: ${cachedResult.totalRows} total, ${cachedResult.items.length} items`);
+
+      // Show first record difference if available
+      if (uncachedResult.items.length > 0 && cachedResult.items.length > 0) {
+        const firstUncached = JSON.stringify(uncachedResult.items[0]);
+        const firstCached = JSON.stringify(cachedResult.items[0]);
+        if (firstUncached !== firstCached) {
+          console.log(`  First record differs`);
+        }
+      }
+      allMatch = false;
+    }
+  }
+
+  console.log(`\nOverall: ${allMatch ? '✓ ALL QUERIES MATCH' : '✗ PARITY ISSUES DETECTED'}`);
+
+  return {
+    allMatch: allMatch,
+    bundleMatch: bundleMatch,
+    cacheHit: true,
+    queriesTested: testQueries.length,
+    timestamp: new Date().toISOString()
+  };
+}
+
+/**
+ * Cold-path benchmark - bypasses all caches to measure rebuild + write overhead
+ * Safe for production use - does not modify records
+ */
+function benchmarkDiscoveryColdPath() {
+  console.log("=== Discovery Cold-Path Benchmark ===\n");
+  console.log("Bypassing all caches to force genuine rebuild...");
+
+  // Measure index rebuild + cache write (bypasses all caches)
+  const t_total = Date.now();
+  const bundle = getDiscoveryIndexBundle_({ bypassCache: true });
+  const totalMs = Date.now() - t_total;
+
+  console.log("\n=== Cold-Path Results ===");
+  console.log(`Total time: ${totalMs}ms`);
+  console.log(`Total records: ${bundle.index.length}`);
+  console.log("(Check console logs above for rebuild and cache-write timing)");
+
+  return {
+    totalMs: totalMs,
+    totalRecords: bundle.index.length,
+    timestamp: new Date().toISOString()
+  };
+}
+
+/**
+ * Performance benchmark entry point
+ * Bypasses bootstrap/list-result caches to measure index cache performance
+ * Safe for production use - does not modify records
+ */
+function benchmarkDiscoveryIndexPerformance() {
+  console.log("=== Discovery Index Performance Benchmark ===\n");
+
+  // Measure index retrieval (may hit shared cache or rebuild)
+  const t_index = Date.now();
+  const bundle = getDiscoveryIndexBundle_();
+  const indexMs = Date.now() - t_index;
+
+  // Measure backend search with the retrieved index (normalized params)
+  const t_search = Date.now();
+  const rawParams = {
+    q: "demo",
+    products: [],
+    events: [],
+    page: 1,
+    pageSize: 20
+  };
+  const normalizedParams = normalizeDiscoveryParams_(rawParams);
+  const searchResult = buildDiscoveryListResultFromBundle_(bundle, normalizedParams);
+  const searchMs = Date.now() - t_search;
+
+  console.log("\n=== Benchmark Results ===");
+  console.log(`Index retrieval: ${indexMs}ms`);
+  console.log(`Backend search: ${searchMs}ms`);
+  console.log(`Total records: ${bundle.index.length}`);
+  console.log(`Search results: ${searchResult.totalRows} matches`);
+
+  return {
+    indexRetrievalMs: indexMs,
+    backendSearchMs: searchMs,
+    totalRecords: bundle.index.length,
+    searchResults: searchResult.totalRows,
+    timestamp: new Date().toISOString()
+  };
 }
 
 function getDiscoveryLinkOverridesForRange_(range, headerMap, displayData) {
@@ -1865,5 +2190,221 @@ function testEmailSending() {
   } catch (error) {
     console.error("❌ Email sending test failed:", error);
     return { success: false, error: error.toString(), message: "Email sending failed - check permissions" };
+  }
+}
+
+/**
+ * Compact Index Cache - Strategy B Implementation
+ * Caches recordMap + facetMaps + sortedRecordIds + searchIndex
+ * Reconstructs index array on retrieval
+ *
+ * Featured/Latest Date-Boundary Safeguard:
+ * 5-minute TTL ensures time-based features (Featured/Latest) refresh appropriately.
+ * Cache expiration prevents stale date boundaries from persisting beyond intended freshness.
+ * Short TTL balances performance gain with time-sensitive data accuracy.
+ */
+
+const COMPACT_CACHE_MANIFEST_SCHEMA = 1;
+const COMPACT_CACHE_TTL_SECONDS = 300; // 5 minutes - balances performance with time-based feature freshness
+const COMPACT_CACHE_CHUNK_SIZE = 92160; // 90KB in bytes
+
+/**
+ * Compact bundle by removing redundant index array
+ */
+function compactBundle_(bundle) {
+  return {
+    r: bundle.recordMap,
+    f: bundle.facetMaps,
+    s: bundle.searchIndex,
+    o: bundle.sortedRecordIds,
+    e: bundle.expiresAt // Preserve expiration deadline
+  };
+}
+
+/**
+ * Reconstruct full bundle from compact format
+ */
+function reconstructBundle_(compact) {
+  return {
+    index: compact.o.map(function(id) { return compact.r[id]; }),
+    recordMap: compact.r,
+    facetMaps: compact.f,
+    sortedRecordIds: compact.o,
+    searchIndex: compact.s,
+    expiresAt: compact.e // Restore expiration deadline
+  };
+}
+
+/**
+ * Read compact index cache
+ * Returns full bundle or null on any failure
+ */
+function readCompactIndexCache_(versionKey) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const manifestKey = "idx_manifest:" + versionKey;
+
+    // Read and validate manifest
+    const manifestRaw = cache.get(manifestKey);
+    if (!manifestRaw) return null;
+
+    const manifest = JSON.parse(manifestRaw);
+    if (!manifest || manifest.schema !== COMPACT_CACHE_MANIFEST_SCHEMA) return null;
+    if (manifest.v !== versionKey) return null;
+    if (!manifest.gen) return null; // Generation ID required
+    if (!manifest.chunks || manifest.chunks < 1) return null;
+
+    // Read all generation-specific chunks with missing chunk detection
+    const chunks = [];
+    const missingChunks = [];
+    for (var i = 0; i < manifest.chunks; i++) {
+      // Use generation-specific chunk key to prevent concurrent write mixing
+      const chunkKey = "idx_chunk:" + manifest.gen + "_" + i;
+      const chunk = cache.get(chunkKey);
+      if (!chunk) {
+        missingChunks.push(i);
+      }
+      chunks.push(chunk || "");
+    }
+
+    // Fail if any chunks missing
+    if (missingChunks.length > 0) {
+      return null;
+    }
+
+    // Reassemble compressed payload
+    const compressedPayload = chunks.join("");
+    if (!compressedPayload) return null;
+
+    // Base64 decode
+    const compressedBytes = Utilities.base64Decode(compressedPayload);
+
+    // Gzip decompress
+    const decompressed = Utilities.ungzip(Utilities.newBlob(compressedBytes, 'application/gzip'));
+    const json = decompressed.getDataAsString();
+
+    // JSON parse
+    const compact = JSON.parse(json);
+    if (!compact || !compact.r || !compact.f || !compact.s || !compact.o) {
+      return null;
+    }
+
+    // Reconstruct full bundle
+    const bundle = reconstructBundle_(compact);
+
+    // Validate reconstruction - check that all sortedRecordIds exist in recordMap
+    if (!bundle.index || bundle.index.length !== bundle.sortedRecordIds.length) {
+      return null;
+    }
+
+    // Validate that all referenced records exist and are valid
+    for (var i = 0; i < bundle.sortedRecordIds.length; i++) {
+      const recordId = bundle.sortedRecordIds[i];
+      const record = bundle.recordMap[recordId];
+      if (!record || !record.recordId) {
+        return null; // Invalid or missing record
+      }
+    }
+
+    // Reject missing, invalid, or expired expiresAt
+    if (!bundle.expiresAt || typeof bundle.expiresAt !== 'number' || bundle.expiresAt <= 0) {
+      return null;
+    }
+
+    if (Date.now() > bundle.expiresAt) {
+      return null; // Expired
+    }
+
+    return bundle;
+
+  } catch (e) {
+    // All failures fall back to index rebuild
+    return null;
+  }
+}
+
+/**
+ * Write compact index cache with Featured/Latest date-boundary awareness
+ * Suppresses all errors (write failures don't break read path)
+ */
+function writeCompactIndexCache_(versionKey, bundle) {
+  try {
+    const cache = CacheService.getScriptCache();
+
+    // Check if version changed during build (skip write if stale)
+    const sh = getMasterSheet_();
+    const currentVersion = getDiscoverySheetVersion_(sh);
+    if (currentVersion !== versionKey) {
+      return; // Skip write - data changed during build
+    }
+
+    // Skip if already expired
+    if (!bundle.expiresAt || Date.now() > bundle.expiresAt) {
+      return;
+    }
+
+    // Use remaining time until bundle.expiresAt
+    const remainingMs = bundle.expiresAt - Date.now();
+    const ttlSeconds = Math.max(1, Math.floor(remainingMs / 1000));
+
+    // Generate unique generation ID to prevent concurrent write mixing
+    const generationId = versionKey + ":" + Utilities.getUuid();
+
+    // Compact bundle (remove index array)
+    const compact = compactBundle_(bundle);
+
+    // Serialize and compress
+    const json = JSON.stringify(compact);
+    const compressed = Utilities.gzip(Utilities.newBlob(json, 'text/plain', 'UTF-8'));
+    const compressedPayload = Utilities.base64Encode(compressed.getBytes());
+
+    // Calculate chunk count
+    const payloadBytes = Utilities.newBlob(compressedPayload, 'text/plain', 'UTF-8').getBytes().length;
+    const chunksNeeded = Math.ceil(payloadBytes / COMPACT_CACHE_CHUNK_SIZE);
+
+    // Write all generation-specific chunks BEFORE publishing manifest
+    for (var i = 0; i < chunksNeeded; i++) {
+      const start = i * COMPACT_CACHE_CHUNK_SIZE;
+      const end = Math.min(start + COMPACT_CACHE_CHUNK_SIZE, compressedPayload.length);
+      const chunk = compressedPayload.substring(start, end);
+      // Use generation-specific chunk key to prevent concurrent write mixing
+      const chunkKey = "idx_chunk:" + generationId + "_" + i;
+      cache.put(chunkKey, chunk, ttlSeconds);
+    }
+
+    // Publish manifest AFTER all chunks written (atomic publication)
+    // Manifest references generation-specific chunks
+    const manifest = {
+      v: versionKey,
+      gen: generationId, // Generation ID for chunk lookup
+      chunks: chunksNeeded,
+      ts: Date.now(),
+      schema: COMPACT_CACHE_MANIFEST_SCHEMA
+    };
+    const manifestKey = "idx_manifest:" + versionKey;
+    cache.put(manifestKey, JSON.stringify(manifest), ttlSeconds);
+
+  } catch (e) {
+    // Suppress all errors - cache write failures don't break read path
+  }
+}
+
+/**
+ * Calculate TTL that respects Featured/Latest date boundaries
+ * Returns seconds until next midnight (capped at 5 minutes)
+ */
+function calculateDateBoundaryTTL_() {
+  try {
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setHours(24, 0, 0, 0); // Next midnight
+
+    const secondsUntilMidnight = Math.floor((tomorrow.getTime() - now.getTime()) / 1000);
+
+    // Cap at 5 minutes to balance performance and freshness
+    return Math.min(secondsUntilMidnight, COMPACT_CACHE_TTL_SECONDS);
+  } catch (e) {
+    // Fall back to default TTL on error
+    return COMPACT_CACHE_TTL_SECONDS;
   }
 }

@@ -312,6 +312,15 @@ function handleCreatorWithExistingGlobalId(formData) {
       }
     }
 
+    // Invalidate Discovery cache (creator form modifies Request_Master)
+    if (typeof bumpDiscoveryDataVersion_ === "function") {
+      try {
+        bumpDiscoveryDataVersion_();
+      } catch (error) {
+        // Suppress error - cache invalidation failure doesn't break workflow
+      }
+    }
+
     updateRequestDocumentWithCreatorInfo(existingRequest, formData);
 
     const workflowResult = handleRequestMasterByGlobalId(formData.globalId);
@@ -461,6 +470,15 @@ function handleCreatorWithoutGlobalId(formData) {
           globalId: newGlobalId,
           rowIndex: upsertResult.rowIndex
         });
+      }
+    }
+
+    // Invalidate Discovery cache (creator form modifies Request_Master)
+    if (typeof bumpDiscoveryDataVersion_ === "function") {
+      try {
+        bumpDiscoveryDataVersion_();
+      } catch (error) {
+        // Suppress error - cache invalidation failure doesn't break workflow
       }
     }
 

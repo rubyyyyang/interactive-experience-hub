@@ -38,6 +38,15 @@ function handleRequestFormNamedValues(namedValues) {
       }
     }
 
+    // Invalidate Discovery cache (form submission modifies Request_Master)
+    if (typeof bumpDiscoveryDataVersion_ === "function") {
+      try {
+        bumpDiscoveryDataVersion_();
+      } catch (error) {
+        // Suppress error - cache invalidation failure doesn't break workflow
+      }
+    }
+
     const workflowResult = handleRequestMasterByGlobalId(extractedData.globalId);
 
     logWorkflowEvent("request_form_processed", {

@@ -1112,6 +1112,15 @@ function runPerformanceLabels() {
   sheet.getRange(startRow, cols.assignedCol, dataRows, 1).setValues(outAssigned);
   sheet.getRange(startRow, cols.actionStatusCol, dataRows, 1).setValues(outActionStatus);
 
+  // Invalidate Discovery cache (performance labels modify Request_Master)
+  if (typeof bumpDiscoveryDataVersion_ === "function") {
+    try {
+      bumpDiscoveryDataVersion_();
+    } catch (error) {
+      // Suppress error - cache invalidation failure doesn't break performance labels
+    }
+  }
+
   Logger.log('');
   Logger.log('=== Audit Summary ===');
   Logger.log('Total source rows: ' + counts.total);
@@ -1421,6 +1430,15 @@ function applyApprovedResponses() {
       Logger.log('APPLIED: #' + number + ' — Response: ' + creatorResponse +
         (newLink ? ', New link' : '') + (metaJson ? ', Metadata changes' : ''));
       applied++;
+    }
+
+    // Invalidate Discovery cache (response queue applies changes to Request_Master)
+    if (applied > 0 && typeof bumpDiscoveryDataVersion_ === "function") {
+      try {
+        bumpDiscoveryDataVersion_();
+      } catch (error) {
+        // Suppress error - cache invalidation failure doesn't break response processing
+      }
     }
 
     Logger.log('=== Apply Summary ===');

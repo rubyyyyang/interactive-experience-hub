@@ -99,8 +99,14 @@ function handleSpreadsheetEdit(event) {
         return;
       }
 
-      if (range.getNumRows() !== 1 || range.getNumColumns() !== 1) {
-        console.log("Ignoring multi-cell edit to prevent trigger storms");
+      const isMultiCell = range.getNumRows() !== 1 || range.getNumColumns() !== 1;
+
+      if (isMultiCell) {
+        // Multi-cell edits: invalidate cache but skip lifecycle processing to prevent trigger storms
+        console.log("Multi-cell edit detected - invalidating cache without lifecycle processing");
+        if (typeof bumpDiscoveryDataVersion_ === "function") {
+          bumpDiscoveryDataVersion_();
+        }
         return;
       }
 
@@ -138,12 +144,23 @@ function handleSpreadsheetEdit(event) {
         return;
       }
 
-      if (range.getNumRows() !== 1 || range.getNumColumns() !== 1) {
-        console.log("Ignoring multi-cell edit to prevent trigger storms");
+      const isMultiCell = range.getNumRows() !== 1 || range.getNumColumns() !== 1;
+
+      if (isMultiCell) {
+        // Multi-cell edits: invalidate cache but skip lifecycle processing to prevent trigger storms
+        console.log("Multi-cell YouTube edit detected - invalidating cache without lifecycle processing");
+        if (typeof bumpDiscoveryDataVersion_ === "function") {
+          bumpDiscoveryDataVersion_();
+        }
         return;
       }
 
       processYouTubeStatusEdit(event, sheet);
+
+      // Invalidate cache for YouTube_Responses edits
+      if (typeof bumpDiscoveryDataVersion_ === "function") {
+        bumpDiscoveryDataVersion_();
+      }
       return;
     }
 
