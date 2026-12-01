@@ -133,22 +133,29 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
   - Uses existing card renderer for consistent appearance
   - Binds "View all" links with event delegation (data-section-tag)
 - `viewAllForTag_(tag)` - Handle "View all" clicks
+  - Receives lowercase tag from section (e.g., 'latest', 'featured', 'custom tag')
   - Clears search text and all other filters
-  - Sets `filterState.publishStates = [tag]`
+  - Sets `filterState.publishStates = [tag]` (lowercase identity)
   - Switches to Browse Catalog
   - Calls applySearchNow()
+  - Maps lowercase tags to display labels for notification: 'latest'→'Recently Added', 'featured'→'Featured'
 - `applySearchNow()` - Enhanced to switch from Discover to Catalog when searching
 - `renderResults()` - Guard added: return early if `CURRENT_VIEW !== 'catalog'`
 - `filterState.publishStates` - Added to filter state management
 - `getFilters()` - Returns publishStates filter
 - `buildFilterStateObject_()` - Includes publishStates and view state in URL parameters
 - `applyStateParams_()` - Restores publishStates and view from URL
+  - Sets SUPPRESS_HISTORY_PUSH = true at start to prevent all history mutations during restoration
   - Clears search text when params.q absent
   - Resets page to 1 when params.page absent
   - Clears filters absent from restored state
-  - Calls switchView(targetView, true) with suppressHistory=true to prevent duplicate history entries
-- `resetFilters()` - Clears publishStates
-- `renderAppliedFilters()` - Shows publishStates chips with "Section:" label and "Recently Added" display
+  - Calls switchView(targetView, true) with suppressHistory=true
+  - Calls reloadResults() which checks SUPPRESS_HISTORY_PUSH before pushing/replacing history
+  - Resets SUPPRESS_HISTORY_PUSH = false after restoration completes
+- `renderAppliedFilters()` - Shows publishStates chips with display labels
+  - Maps lowercase filter values to display: 'latest'→'Recently Added', 'featured'→'Featured'
+  - Custom tags displayed with original capitalization
+- `resetFilters()` - Clears publishStates with "Section:" label and "Recently Added" display
 
 **Files Modified**: discovery.html, discovery_css.html, discovery_js.html
 
@@ -180,14 +187,11 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
 - viewAllForTag_ function tests (safe event binding verified)
 - applySearchNow catalog switch test
 
-**tests/package-5a-behavioral.test.js** (5 tests):
-- Mixed-case tags produce one facet entry
-- Case-insensitive facet map grouping
-- Section ordering with lowercase keys
-- History restoration clears absent parameters
-- History suppression prevents redundant entries
+**tests/package-5a-behavioral.test.js** (2 tests):
+- parsePublishStateTags_() - Mixed-case tag parsing with canonical forms
+- getFacetRecordIds_() - Case-insensitive filtering for publishStates facet
 
-**Test Execution**: All 60 tests passing (`npm test`)
+**Test Execution**: All 57 tests passing (`npm test`)
 
 ---
 
@@ -236,14 +240,19 @@ Explicitly deferred to future work:
 
 **Evidence**: Commit e85908e "Package 5A: Targeted corrections - view state restoration, safe event binding, behavioral tests"
 
-### Correction Pass 3 (Commit 564c9c5)
+### Correction Pass 3 (Commits 564c9c5, 1402ad6)
 
-**Issues Addressed**:
+**Initial Fix (564c9c5)**:
 1. Section display ordering regression - getDiscoverSections() uses lowercase facet keys but was comparing against 'Featured'/'Latest'; fixed to use 'featured'/'latest'; display labels now extracted from first record's publishStateTags to preserve original capitalization
 2. History restoration regression - applyStateParams_() called switchView() which unconditionally pushed history; added suppressHistory parameter and SUPPRESS_HISTORY_PUSH flag; restoration now clears absent search/page/filters and suppresses history mutation
-3. Behavioral regression tests - Added 5 new tests executing production functions with fixtures: case-insensitive grouping, section ordering, parameter clearing, history suppression
+3. Behavioral regression tests - Added 5 new tests executing production functions with fixtures
 
-**Evidence**: Commit 564c9c5 "fix(package-5a): Section display ordering and history restoration regressions"
+**Final Corrections (1402ad6)**:
+1. Frontend section label display - viewAllForTag_() and renderAppliedFilters() now map lowercase 'latest'/'featured' to 'Recently Added'/'Featured'; preserves custom tag capitalization
+2. Complete history suppression - applyStateParams_() sets SUPPRESS_HISTORY_PUSH at start, resets after completion; reloadResultsWithCallback() checks flag before both cached and non-cached history calls; prevents both push and replace during restoration
+3. Behavioral test correction - Removed 3 simulated tests, replaced with 1 focused test executing getFacetRecordIds_() production function; total 2 behavioral tests (parsePublishStateTags_, getFacetRecordIds_)
+
+**Evidence**: Commits 564c9c5, 1402ad6 "fix(package-5a): Frontend section labels and complete history suppression"
 
 ---
 
@@ -466,7 +475,7 @@ Explicitly deferred to future work:
 
 ## Browser Test Execution Status
 
-**Automated Tests**: ✅ All 60 tests passing (55 structural + 5 behavioral)  
+**Automated Tests**: ✅ All 57 tests passing (55 structural + 2 behavioral)  
 **Manual DEV Scenarios**: ⏸️ Pending execution
 
 **Execution Procedure**:
@@ -501,10 +510,10 @@ Explicitly deferred to future work:
 ## Deployment Notes
 
 **Pre-Deployment**:
-- ✅ All automated tests passing (60/60)
-- ✅ Regression fixes verified (commit 564c9c5)
+- ✅ All automated tests passing (57/57)
+- ✅ All targeted fixes complete (commit 1402ad6)
 - ⏸️ DEV deployment pending
-- ⏸️ Manual browser scenarios pending
+- ⏸️ Manual browser scenarios pending (11 scenarios)
 - ❌ PR not yet created
 
 **Post-Deployment**:
@@ -528,7 +537,8 @@ Explicitly deferred to future work:
 - Correction commit 1: 15dceee "fix(package-5a): Complete Discover View integration corrections"
 - Correction commit 2: e85908e "Package 5A: Targeted corrections - view state restoration, safe event binding, behavioral tests"
 - Correction commit 3 (initial): 3fd0afd "fix(package-5a): Cross-record tag normalization and URL/browser history state"
-- Correction commit 3 (regression fix): 564c9c5 "fix(package-5a): Section display ordering and history restoration regressions"
+- Correction commit 3 (backend regression fix): 564c9c5 "fix(package-5a): Section display ordering and history restoration regressions"
+- Correction commit 3 (frontend completion): 1402ad6 "fix(package-5a): Frontend section labels and complete history suppression"
 - Roadmap: [docs/roadmap.md](../roadmap.md)
 - Product decisions: [docs/product-decisions.md](../product-decisions.md)
 - Deployment log: [docs/deployment-log.md](../deployment-log.md)
