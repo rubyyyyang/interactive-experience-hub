@@ -157,10 +157,44 @@ function getDiscoveryBootstrap() {
       expiresAt: expiresAt, // Store bundle's expiration deadline
     };
 
-    const ttl = calculateDateBoundaryTTL_();
+    // Cap write TTL to remaining time until expiresAt
+    const remainingMs = expiresAt - Date.now();
+    const ttl = Math.max(1, Math.floor(remainingMs / 1000));
     putScriptCacheJson_(cacheKey, dataPayload, ttl);
   } else {
-    // Preserve original expiration deadline from cached entry
+    // Reject expired cached payloads
+    if (!dataPayload.expiresAt || typeof dataPayload.expiresAt !== 'number' || Date.now() > dataPayload.expiresAt) {
+      dataPayload = null;
+    }
+  }
+
+  // Rebuild if cache rejected
+  if (!dataPayload) {
+    const normalized = normalizeDiscoveryParams_({
+      q: "",
+      products: [],
+      events: [],
+      tdps: [],
+      marketingPrograms: [],
+      salesTactics: [],
+      creatorNames: [],
+      page: 1,
+      pageSize: DISCOVERY_WEBAPP_CONFIG.PAGE_SIZE,
+    });
+
+    const bundle = getDiscoveryIndexBundle_();
+    expiresAt = bundle.expiresAt;
+
+    dataPayload = {
+      initial: buildDiscoveryListResultFromBundle_(bundle, normalized),
+      filterOptions: buildDiscoveryFilterOptionsFromBundle_(bundle),
+      expiresAt: expiresAt,
+    };
+
+    const remainingMs = expiresAt - Date.now();
+    const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+    putScriptCacheJson_(cacheKey, dataPayload, ttl);
+  } else {
     expiresAt = dataPayload.expiresAt;
   }
 
@@ -276,7 +310,13 @@ function listDiscoveryPage_(params) {
     ":" +
     hashString_(JSON.stringify(normalized));
 
-  const cached = getScriptCacheJson_(cacheKey);
+  let cached = getScriptCacheJson_(cacheKey);
+
+  // Reject expired cached payloads
+  if (cached && (!cached.expiresAt || typeof cached.expiresAt !== 'number' || Date.now() > cached.expiresAt)) {
+    cached = null;
+  }
+
   if (cached) return cached;
 
   const bundle = getDiscoveryIndexBundle_();
@@ -285,7 +325,9 @@ function listDiscoveryPage_(params) {
   // Add bundle's expiration deadline to result
   result.expiresAt = bundle.expiresAt;
 
-  const ttl = calculateDateBoundaryTTL_();
+  // Cap write TTL to remaining time until expiresAt
+  const remainingMs = bundle.expiresAt - Date.now();
+  const ttl = Math.max(1, Math.floor(remainingMs / 1000));
   putScriptCacheJson_(cacheKey, result, ttl);
   return result;
 }
@@ -737,13 +779,24 @@ function getDiscoveryFilterOptions_(bundleOpt) {
   consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
   const cacheKey = "filterOptions:" + versionKey;
-  const cached = getScriptCacheJson_(cacheKey);
+  let cached = getScriptCacheJson_(cacheKey);
+
+  // Reject expired cached payloads
+  if (cached && (!cached.expiresAt || typeof cached.expiresAt !== 'number' || Date.now() > cached.expiresAt)) {
+    cached = null;
+  }
+
   if (cached) return cached;
 
   const bundle = bundleOpt || getDiscoveryIndexBundle_();
   const result = buildDiscoveryFilterOptionsFromBundle_(bundle);
-  // Use date-boundary TTL to prevent extending stale Featured/Latest
-  const ttl = calculateDateBoundaryTTL_();
+
+  // Preserve bundle's expiration deadline
+  result.expiresAt = bundle.expiresAt;
+
+  // Cap write TTL to remaining time until expiresAt
+  const remainingMs = bundle.expiresAt - Date.now();
+  const ttl = Math.max(1, Math.floor(remainingMs / 1000));
   putScriptCacheJson_(cacheKey, result, ttl);
   return result;
 }
@@ -2253,6 +2306,15 @@ function readCompactIndexCache_(versionKey) {
       }
     }
 
+    // Reject missing, invalid, or expired expiresAt
+    if (!bundle.expiresAt || typeof bundle.expiresAt !== 'number' || bundle.expiresAt <= 0) {
+      return null;
+    }
+
+    if (Date.now() > bundle.expiresAt) {
+      return null; // Expired
+    }
+
     return bundle;
 
   } catch (e) {
@@ -2276,8 +2338,14 @@ function writeCompactIndexCache_(versionKey, bundle) {
       return; // Skip write - data changed during build
     }
 
-    // Calculate date-boundary-aware TTL to prevent stale Featured/Latest
-    const ttlSeconds = calculateDateBoundaryTTL_();
+    // Skip if already expired
+    if (!bundle.expiresAt || Date.now() > bundle.expiresAt) {
+      return;
+    }
+
+    // Use remaining time until bundle.expiresAt
+    const remainingMs = bundle.expiresAt - Date.now();
+    const ttlSeconds = Math.max(1, Math.floor(remainingMs / 1000));
 
     // Generate unique generation ID to prevent concurrent write mixing
     const generationId = versionKey + ":" + Utilities.getUuid();

@@ -582,10 +582,13 @@
       function getCachedResults_(requestKey) {
         const cached = RESULTS_CACHE.get(requestKey);
         if (!cached) return null;
-        if (Date.now() - cached.timestamp > RESULTS_CACHE_TTL_MS) {
+
+        // Enforce original expiresAt instead of local TTL
+        if (cached.expiresAt && Date.now() > cached.expiresAt) {
           RESULTS_CACHE.delete(requestKey);
           return null;
         }
+
         return cached.value;
       }
 
@@ -595,8 +598,10 @@
           const firstKey = RESULTS_CACHE.keys().next().value;
           RESULTS_CACHE.delete(firstKey);
         }
+
+        // Store with original expiresAt from server response
         RESULTS_CACHE.set(requestKey, {
-          timestamp: Date.now(),
+          expiresAt: value.expiresAt, // Use server-provided deadline
           value: value,
         });
       }
@@ -1489,11 +1494,17 @@ async function copyText(text){
         if (bootstrap?.synonymMap) SYNONYM_MAP = bootstrap.synonymMap;
         seedRecordCache(INITIAL_RESULTS.items || []);
         try {
+          // Propagate bootstrap.expiresAt when seeding results cache
+          const resultsWithExpiration = {
+            ...INITIAL_RESULTS,
+            expiresAt: bootstrap?.expiresAt // Propagate original expiration deadline
+          };
+
           // Cache Bootstrap results with consistent key (matches getFilters)
           putCachedResults_(JSON.stringify({
             q: "", formats: [], products: [], creatorNames: [], tdps: [],
             marketingPrograms: [], salesTactics: [], page: 1, pageSize: 20,
-          }), INITIAL_RESULTS);
+          }), resultsWithExpiration);
         } catch (e) {}
 
         // Initialize account display after user email is loaded

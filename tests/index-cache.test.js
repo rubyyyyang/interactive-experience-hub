@@ -195,7 +195,8 @@ test('Full cache round-trip preserves all data', () => {
     searchIndex: {
       terms: { 'demo': ['2', '3'], 'video': ['yt-1'] },
       prefixes: { 'de': ['2', '3'], 'vi': ['yt-1'] }
-    }
+    },
+    expiresAt: Date.now() + 300000 // 5 minutes from now
   };
 
   const versionKey = 'test:v1';
@@ -243,7 +244,8 @@ test('Missing chunk detection returns null', () => {
     recordMap: { '1': { recordId: '1', title: 'Test' } },
     facetMaps: {},
     sortedRecordIds: ['1'],
-    searchIndex: {}
+    searchIndex: {},
+    expiresAt: Date.now() + 300000
   };
 
   const versionKey = 'test:v2';
@@ -299,7 +301,8 @@ test('Concurrent writes use unique generation IDs', () => {
     recordMap: { '1': { recordId: '1', title: 'Test' } },
     facetMaps: {},
     sortedRecordIds: ['1'],
-    searchIndex: {}
+    searchIndex: {},
+    expiresAt: Date.now() + 300000
   };
 
   const versionKey = 'test:v4';

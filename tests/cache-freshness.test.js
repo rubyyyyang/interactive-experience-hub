@@ -127,7 +127,8 @@ test('Mismatched bundle detected on read', () => {
     },
     facetMaps: {},
     sortedRecordIds: ['1', '2'],
-    searchIndex: {}
+    searchIndex: {},
+    expiresAt: Date.now() + 300000
   };
 
   const versionKey = 'test:v1';
@@ -314,13 +315,12 @@ test('Legacy entries without expiresAt rejected', () => {
   cache.put('idx_manifest:' + versionKey, JSON.stringify(manifest), 300);
   cache.put('idx_chunk:' + generationId + '_0', payload, 300);
 
-  // Try to read - should handle missing expiresAt gracefully
+  // Try to read - should reject entries with missing expiresAt
   const retrieved = readCompactIndexCache_(versionKey);
 
-  // Should either return null or return bundle with undefined expiresAt
-  // (Both are acceptable - either reject or allow with undefined)
-  if (retrieved && retrieved.expiresAt !== undefined && typeof retrieved.expiresAt !== 'number') {
-    throw new Error('Legacy bundle should not have invalid expiresAt type');
+  // Must reject legacy entries (return null)
+  if (retrieved !== null) {
+    throw new Error('Legacy bundle without expiresAt must be rejected (cache miss)');
   }
 });
 
@@ -359,6 +359,76 @@ test('Expiration deadline preserved across reads', () => {
 
   if (!retrieved2 || retrieved2.expiresAt !== originalExpiresAt) {
     throw new Error('Expiration deadline changed on second read');
+  }
+});
+
+// Test 7: Controlled-clock acceptance test
+test('Derived caches reject at original expiresAt', () => {
+  const OriginalDate = global.Date;
+
+  // Index created at 12:00, expiresAt = 12:05
+  const indexCreateTime = new Date(2026, 11, 1, 12, 0, 0, 0);
+  const expiresAt = new Date(2026, 11, 1, 12, 5, 0, 0).getTime();
+
+  global.Date = function(...args) {
+    if (args.length === 0) return indexCreateTime;
+    return new OriginalDate(...args);
+  };
+  global.Date.now = () => indexCreateTime.getTime();
+
+  try {
+    // Create index bundle at 12:00
+    const bundle = {
+      index: [{ recordId: '1', title: 'Test' }],
+      recordMap: { '1': { recordId: '1', title: 'Test' } },
+      facetMaps: {},
+      sortedRecordIds: ['1'],
+      searchIndex: {},
+      expiresAt: expiresAt
+    };
+
+    const versionKey = 'test:v1';
+    global._testVersionKey = versionKey;
+
+    // Write to compact cache at 12:00
+    writeCompactIndexCache_(versionKey, bundle);
+
+    // Verify cache readable at 12:00
+    let retrieved = readCompactIndexCache_(versionKey);
+    if (!retrieved) {
+      throw new Error('Cache should be readable at 12:00 (before expiration)');
+    }
+
+    // Move time to 12:04 (derived cache creation)
+    const derivedCacheTime = new Date(2026, 11, 1, 12, 4, 0, 0);
+    global.Date = function(...args) {
+      if (args.length === 0) return derivedCacheTime;
+      return new OriginalDate(...args);
+    };
+    global.Date.now = () => derivedCacheTime.getTime();
+
+    // Cache still readable at 12:04
+    retrieved = readCompactIndexCache_(versionKey);
+    if (!retrieved) {
+      throw new Error('Cache should be readable at 12:04 (before expiration)');
+    }
+
+    // Move time to 12:05:00.001 (after expiration)
+    const expirationTime = new Date(2026, 11, 1, 12, 5, 0, 1);
+    global.Date = function(...args) {
+      if (args.length === 0) return expirationTime;
+      return new OriginalDate(...args);
+    };
+    global.Date.now = () => expirationTime.getTime();
+
+    // Cache must reject after 12:05
+    retrieved = readCompactIndexCache_(versionKey);
+    if (retrieved !== null) {
+      throw new Error('All derived caches must reject snapshot at original expiresAt (12:05)');
+    }
+
+  } finally {
+    global.Date = OriginalDate;
   }
 });
 
