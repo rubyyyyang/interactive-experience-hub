@@ -490,17 +490,8 @@
       }
 
       /* Shared search above view switcher */
-      .sharedSearchWrap {
-        max-width: 1600px;
-        margin: 0 auto 12px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
       .search-container {
         position: relative;
-        flex: 1;
       }
 
       .searchIcon {
@@ -513,25 +504,17 @@
       }
 
       .search-container input {
-        padding-left: 38px;
-      }
-
-      .sharedSearchWrap .search-container {
-        flex: 1;
-        position: relative;
-      }
-
-      .sharedSearchWrap input {
         width: 100%;
-        padding: 10px 14px;
+        padding: 10px 12px 10px 38px;
         border: 1px solid var(--border);
-        border-radius: 6px;
-        font-size: 15px;
-        transition: border-color 0.2s;
+        border-radius: 12px;
+        outline: none;
+        background: #fff;
+        color: var(--ink);
+        font-size: 13px;
       }
 
-      .sharedSearchWrap input:focus {
-        outline: none;
+      .search-container input:focus {
         border-color: var(--accent);
       }
 
@@ -595,7 +578,41 @@
 
       /* Catalog Toolbar Container */
       .catalogToolbar {
+        /* Outer container - no visual styling */
+      }
+
+      .toolbarWrap {
+        padding: 8px 0 14px;
+      }
+
+      .toolbar {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: var(--shadow);
+        padding: 14px;
+        max-width: 1600px;
+        margin: 0 auto;
+      }
+
+      .searchRow {
+        display: grid;
+        grid-template-columns: minmax(260px, 1.3fr) auto auto auto;
+        gap: 10px;
+        align-items: end;
         margin-bottom: 12px;
+      }
+
+      .filterRow {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(180px, 1fr));
+        gap: 10px;
+        align-items: start;
+      }
+
+      /* Dark mode toolbar */
+      [data-theme="dark"] .toolbar {
+        background: linear-gradient(to bottom, rgba(17,24,39,.97), rgba(17,24,39,.9));
       }
 
       /* Discover Context */
