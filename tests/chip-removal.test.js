@@ -70,17 +70,17 @@ test('removeAppliedFilter resets Apply button text', () => {
 });
 
 test('removeAppliedFilter calls reloadResults', () => {
-  assertContains(removeAppliedFilterFunc, 'reloadResults(1)', 
+  assertContains(removeAppliedFilterFunc, 'reloadResults(1)',
     'Should immediately reload results starting at page 1');
 });
 
-test('removeAppliedFilter updates URL state', () => {
-  assertContains(removeAppliedFilterFunc, 'pushFilterStateToHash_(true)', 
-    'Should update URL with new filter state');
+test('removeAppliedFilter does NOT call pushFilterStateToHash_', () => {
+  assertNotContains(removeAppliedFilterFunc, 'pushFilterStateToHash_',
+    'Should not call pushFilterStateToHash_ - reloadResults manages URL');
 });
 
 test('removeAppliedFilter does NOT call markFiltersPending_', () => {
-  assertNotContains(removeAppliedFilterFunc, 'markFiltersPending_()', 
+  assertNotContains(removeAppliedFilterFunc, 'markFiltersPending_()',
     'Should not mark as pending - applies immediately');
 });
 

@@ -3241,9 +3241,8 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           applyBtn.title = '';
         }
 
-        // Immediately reload results and update URL
+        // Immediately reload results (URL updated by reloadResults)
         reloadResults(1);
-        pushFilterStateToHash_(true);
       }
 
       function renderTdpCounts(tdpCounts){
