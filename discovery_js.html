@@ -49,6 +49,10 @@
       let SAVED_ARCADES = new Set();
       let SYNONYM_MAP = {};
 
+      // View state
+      let CURRENT_VIEW = 'discover'; // 'discover' or 'catalog' - default to discover for fresh visits
+      let DISCOVER_INDEX = null; // Full discovery index for Discover view
+
       var THEME_KEY = 'eventArcadeTheme';
       var THEME_CYCLE = ['system', 'light', 'dark'];
       var THEME_ICONS = { system: '☼', light: '☀', dark: '☽' };
@@ -223,6 +227,7 @@
         tdps: [],
         marketingPrograms: [],
         salesTactics: [],
+        publishStates: [], // For Discover "View all" functionality
       };
 
       function buildFilterStateObject_() {
@@ -233,7 +238,20 @@
           var vals = filterState[def.key] || [];
           if (vals.length) state[def.key] = vals.join(',');
         });
+        // Include publishStates filter (not in FILTER_DEFS as it's not shown in UI)
+        var publishStatesVals = filterState.publishStates || [];
+        if (publishStatesVals.length) state.publishStates = publishStatesVals.join(',');
         if (CURRENT_PAGE > 1) state.page = String(CURRENT_PAGE);
+
+        // Include view state
+        // Catalog is always explicit
+        // Discover is explicit when search/filter state is present (to disambiguate from legacy Catalog filtered URLs)
+        // Discover with no state is implicit (default)
+        if (CURRENT_VIEW === 'catalog') {
+          state.view = 'catalog';
+        } else if (CURRENT_VIEW === 'discover' && (state.q || state.publishStates || Object.keys(state).some(k => k !== 'view'))) {
+          state.view = 'discover';
+        }
         return state;
       }
 
@@ -260,7 +278,12 @@
           if (typeof google !== 'undefined' && google.script && google.script.url) {
             google.script.url.getLocation(function(location) {
               var hash = location.hash || '';
-              if (!hash) return;
+
+              // No hash = fresh visit, render default Discover view
+              if (!hash) {
+                renderDiscoverView();
+                return;
+              }
 
               // Handle special deep link: #saved-demos
               if (hash === 'saved-demos') {
@@ -280,23 +303,85 @@
       }
 
       function applyStateParams_(params) {
-        if (!params) return false;
         var applied = false;
-        if (params.q) {
-          var el = getCachedElement('globalSearch');
-          if (el) { el.value = params.q; applied = true; }
+
+        // Suppress all history mutations during restoration
+        SUPPRESS_HISTORY_PUSH = true;
+
+        // Determine target view:
+        // - Explicit view=catalog → catalog
+        // - Explicit view=discover → discover
+        // - No params (null/empty) → discover (fresh visit default)
+        // - Has search/filter params but no view → catalog (existing filtered URLs)
+        var targetView = 'discover'; // default for fresh visits
+        if (params) {
+          if (params.view === 'catalog') {
+            targetView = 'catalog';
+          } else if (params.view === 'discover') {
+            targetView = 'discover';
+          } else {
+            // Check for any search or filter params - if present, default to catalog for legacy URL compatibility
+            var hasFilters = params.q || params.publishStates || params.page;
+            if (!hasFilters) {
+              // Check all FILTER_DEFS keys
+              for (var i = 0; i < FILTER_DEFS.length; i++) {
+                if (params[FILTER_DEFS[i].key]) {
+                  hasFilters = true;
+                  break;
+                }
+              }
+            }
+            if (hasFilters) {
+              targetView = 'catalog';
+            }
+          }
         }
+        if (targetView !== CURRENT_VIEW) {
+          switchView(targetView, true); // true = suppress history (redundant with global flag, but explicit)
+          applied = true;
+        }
+
+        // Clear search text if not in restored state
+        var searchEl = getCachedElement('globalSearch');
+        if (!params || !params.q) {
+          if (searchEl) searchEl.value = '';
+        } else if (params.q && searchEl) {
+          searchEl.value = params.q;
+          applied = true;
+        }
+
+        // Clear filters not present in restored state (prevent stale filters)
         FILTER_DEFS.forEach(function(def) {
-          if (params[def.key]) {
+          if (!params || !params[def.key]) {
+            filterState[def.key] = [];
+          } else {
             filterState[def.key] = params[def.key].split(',');
             applied = true;
           }
         });
-        if (params.page) CURRENT_PAGE = parseInt(params.page, 10) || 1;
-        if (applied) {
+
+        // Clear or restore publishStates filter
+        if (!params || !params.publishStates) {
+          filterState.publishStates = [];
+        } else {
+          filterState.publishStates = params.publishStates.split(',');
+          applied = true;
+        }
+
+        // Reset page if not specified
+        CURRENT_PAGE = params && params.page ? parseInt(params.page, 10) || 1 : 1;
+
+        // Restore UI state
+        if (targetView === 'catalog') {
           renderTopFilters(FILTER_OPTIONS);
           reloadResults(CURRENT_PAGE);
+        } else if (targetView === 'discover') {
+          renderTopFilters(FILTER_OPTIONS);
         }
+
+        // Reset suppression flag after restoration completes
+        SUPPRESS_HISTORY_PUSH = false;
+
         return applied;
       }
 
@@ -477,7 +562,7 @@
 
       function setApplyButtonLoading_(isLoading) {
         SEARCH_IS_LOADING = !!isLoading;
-        const btn = getCachedElement("applySearchBtn");
+        const btn = getCachedElement("applyBtn");
         if (!btn) return;
         btn.disabled = false;
         btn.innerText = isLoading ? "Searching..." : "Apply";
@@ -499,18 +584,20 @@
 
       function markFiltersPending_() {
         FILTERS_HAVE_PENDING_CHANGES = true;
-        const applyBtn = getCachedElement('applySearchBtn');
+        const applyBtn = getCachedElement('applyBtn');
         if (applyBtn && applyBtn.textContent === 'Apply') {
           applyBtn.textContent = 'Apply*';
           applyBtn.title = 'Apply pending filter and search changes';
         }
       }
 
+      // Search from Discover view - clears unrelated hidden filters and searches full catalog
       function applySearchNow() {
+        // Manual Apply - only works in Catalog view
         clearTimeout(searchTimeout);
         pendingSearches = [];
         FILTERS_HAVE_PENDING_CHANGES = false;
-        const applyBtn = getCachedElement('applySearchBtn');
+        const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
           applyBtn.textContent = 'Apply';
           applyBtn.title = '';
@@ -1515,19 +1602,12 @@ async function copyText(text){
           // Cache Bootstrap results with consistent key (matches getFilters)
           putCachedResults_(JSON.stringify({
             q: "", formats: [], products: [], creatorNames: [], tdps: [],
-            marketingPrograms: [], salesTactics: [], page: 1, pageSize: 20,
+            marketingPrograms: [], salesTactics: [], publishStates: [], page: 1, pageSize: 20,
           }), resultsWithExpiration);
         } catch (e) {}
 
         // Initialize account display after user email is loaded
         initializeAccountDisplay();
-
-        // Trigger prefetch after Bootstrap data is ready
-        setTimeout(() => {
-          if (!FILTERS_HAVE_PENDING_CHANGES) {
-            prefetchExperienceTypes_();
-          }
-        }, 1500);
       }
 
       async function loadData() {
@@ -1662,17 +1742,222 @@ async function copyText(text){
         return cached.concat(fetched.filter(Boolean));
       }
 
+      // Determine initial view from URL hash
+      function determineInitialView_() {
+        try {
+          const hash = window.location.hash || '';
+          if (!hash || hash === '#saved-demos') return 'discover'; // Fresh visit or saved-demos link
+
+          const params = {};
+          hash.substring(1).split('&').forEach(pair => {
+            const kv = pair.split('=');
+            if (kv.length === 2) params[kv[0]] = decodeURIComponent(kv[1]);
+          });
+
+          if (params.view === 'catalog') return 'catalog';
+          if (params.view === 'discover') return 'discover';
+
+          // Check for filter params - if present, default to catalog for legacy URL compatibility
+          if (params.q || params.publishStates || params.page) return 'catalog';
+          for (let i = 0; i < FILTER_DEFS.length; i++) {
+            if (params[FILTER_DEFS[i].key]) return 'catalog';
+          }
+
+          return 'discover'; // Default
+        } catch(e) {
+          return 'discover';
+        }
+      }
+
+      // Render Discover-specific skeleton
+      function renderDiscoverSkeleton_() {
+        const container = getCachedElement('discoverSections');
+        if (!container) return;
+
+        const skeletonSections = 3; // Show 3 placeholder sections
+        let html = '';
+        for (let s = 0; s < skeletonSections; s++) {
+          html += `
+            <div class="discoverSection" style="margin-bottom:32px;">
+              <div class="discoverSectionHeader">
+                <div class="skeletonLine" style="width:150px;height:22px;margin-bottom:8px;"></div>
+                <div class="skeletonLine" style="width:100px;height:14px;"></div>
+              </div>
+              <div class="discoverSectionCards" style="display:flex;gap:12px;margin-top:16px;">
+                ${Array.from({length: 4}, () => `
+                  <div class="discoverSectionCard">
+                    <article class="skeletonCard" aria-hidden="true" style="min-height:230px;">
+                      <div class="skeletonLine title"></div>
+                      <div class="skeletonBadges">
+                        <div class="skeletonBadge"></div>
+                        <div class="skeletonBadge" style="width:64px"></div>
+                      </div>
+                      <div class="skeletonMetaRow">
+                        <div class="skeletonMeta"></div>
+                      </div>
+                      <div class="skeletonLine descLong"></div>
+                      <div class="skeletonLine descMed"></div>
+                      <div class="skeletonLinkBlock">
+                        <div class="skeletonLine descMed"></div>
+                        <div class="skeletonButton"></div>
+                      </div>
+                    </article>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+        container.innerHTML = html;
+      }
+
+      function renderDiscoverError_() {
+        const container = getCachedElement('discoverSections');
+        if (!container) return;
+
+        container.innerHTML = `
+          <div style="padding:60px 20px;text-align:center;color:var(--muted);">
+            <svg width="48" height="48" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.5;margin-bottom:16px;">
+              <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>
+            </svg>
+            <p style="font-size:16px;margin-bottom:12px;">Unable to load Discover sections</p>
+            <button class="btn" onclick="location.reload()" style="margin-top:12px;">Reload page</button>
+          </div>
+        `;
+      }
+
+      // Bounded client caching for Discover sections
+      const DISCOVER_CACHE_KEY = 'discover-sections-v1';
+
+      function getCachedDiscoverSections_() {
+        try {
+          const cached = localStorage.getItem(DISCOVER_CACHE_KEY);
+          if (!cached) return null;
+
+          const parsed = JSON.parse(cached);
+          // Check expiration using original server-provided expiresAt
+          if (!parsed.expiresAt || typeof parsed.expiresAt !== 'number' || Date.now() > parsed.expiresAt) {
+            localStorage.removeItem(DISCOVER_CACHE_KEY);
+            return null;
+          }
+
+          return parsed;
+        } catch(e) {
+          console.warn('Failed to load cached Discover sections:', e);
+          return null;
+        }
+      }
+
+      function putCachedDiscoverSections_(data) {
+        try {
+          if (!data || !data.expiresAt) return;
+          localStorage.setItem(DISCOVER_CACHE_KEY, JSON.stringify(data));
+        } catch(e) {
+          console.warn('Failed to cache Discover sections:', e);
+        }
+      }
+
+      // Track in-flight Discover request to prevent duplicates
+      let DISCOVER_REQUEST_IN_FLIGHT = null;
+
+      function requestDiscoverSectionsInBackground_() {
+        // Don't request if already in flight
+        if (DISCOVER_REQUEST_IN_FLIGHT) {
+          console.log('⏭️ Discover sections request already in flight, skipping');
+          return DISCOVER_REQUEST_IN_FLIGHT;
+        }
+
+        DISCOVER_REQUEST_IN_FLIGHT = new Promise((resolve) => {
+          google.script.run
+            .withSuccessHandler(response => {
+              DISCOVER_INDEX = response;
+              putCachedDiscoverSections_(response);
+              renderDiscoverSections_(response.sections);
+              DISCOVER_REQUEST_IN_FLIGHT = null;
+              resolve(response);
+            })
+            .withFailureHandler(error => {
+              console.error('Failed to load Discover sections:', error);
+              renderDiscoverError_();
+              DISCOVER_REQUEST_IN_FLIGHT = null;
+              resolve(null);
+            })
+            .getDiscoverSections();
+        });
+
+        return DISCOVER_REQUEST_IN_FLIGHT;
+      }
+
 
 // Initialize application
       async function init(){
         initTheme();
         console.log('🚀 init() started');
+        const initStart = Date.now();
 
         const hasCachedBootstrap = !!getCachedBootstrap_();
-        if (!hasCachedBootstrap) renderSkeletonCards(8);
 
-        const loaded = await loadData();
-        console.log('📊 loadData result:', loaded);
+        // Determine initial view before loading data
+        const initialView = determineInitialView_();
+        console.log('📍 Initial view:', initialView);
+
+        // Synchronize DOM visibility for initial view BEFORE any loading
+        CURRENT_VIEW = initialView;
+        const catalogToolbar = getCachedElement('catalogToolbar');
+        const discoverView = getCachedElement('discoverView');
+        const resultsWrap = getCachedElement('resultsWrap');
+
+        if (initialView === 'discover') {
+          if (catalogToolbar) catalogToolbar.style.display = 'none';
+          if (discoverView) discoverView.style.display = 'block';
+          if (resultsWrap) resultsWrap.style.display = 'none';
+        } else {
+          if (catalogToolbar) catalogToolbar.style.display = 'block';
+          if (discoverView) discoverView.style.display = 'none';
+          if (resultsWrap) resultsWrap.style.display = 'block';
+        }
+
+        // Update view switcher segments
+        document.querySelectorAll('.viewSegment').forEach(segment => {
+          if (segment.dataset.view === initialView) {
+            segment.classList.add('active');
+          } else {
+            segment.classList.remove('active');
+          }
+        });
+
+        // Render appropriate skeleton for initial view
+        if (!hasCachedBootstrap) {
+          if (initialView === 'discover') {
+            renderDiscoverSkeleton_();
+          } else {
+            renderSkeletonCards(8);
+          }
+        }
+
+        // Start loading data - don't await yet, let it load in parallel
+        const dataPromise = loadData();
+
+        // Handle Discover view data
+        if (initialView === 'discover') {
+          const cachedDiscoverSections = getCachedDiscoverSections_();
+          if (cachedDiscoverSections) {
+            console.log('⚡ Using cached Discover sections');
+            DISCOVER_INDEX = cachedDiscoverSections;
+            renderDiscoverSections_(cachedDiscoverSections.sections);
+            // Refresh in background
+            requestDiscoverSectionsInBackground_();
+          } else if (!hasCachedBootstrap) {
+            // Cold Discover: request sections immediately (doesn't depend on bootstrap)
+            console.log('🔄 Cold Discover: requesting sections');
+            requestDiscoverSectionsInBackground_();
+          }
+        }
+
+        // Now await bootstrap data
+        const loaded = await dataPromise;
+        const initDataLoaded = Date.now();
+        console.log('📊 loadData result:', loaded, `(${initDataLoaded - initStart}ms)`);
         if (!loaded) {
           console.error('❌ loadData failed, stopping init');
           return;
@@ -1691,6 +1976,9 @@ async function copyText(text){
         }
 
         restoreFilterStateFromLocation_();
+        const initRestored = Date.now();
+        console.log(`⏱️ Init complete: ${initRestored - initStart}ms (data: ${initDataLoaded - initStart}ms, restore: ${initRestored - initDataLoaded}ms)`);
+
         try {
           if (typeof google !== 'undefined' && google.script && google.script.history) {
             google.script.history.setChangeHandler(function(e) {
@@ -1708,8 +1996,15 @@ async function copyText(text){
         document.addEventListener("click", (e) => {
           if (!e.target.closest(".picker")) closeAllPickers();
         });
-        
+
         trackEvent('page_view', {});
+
+        // Defer nonessential prefetch until primary content is visible
+        setTimeout(() => {
+          if (!FILTERS_HAVE_PENDING_CHANGES) {
+            prefetchExperienceTypes_();
+          }
+        }, 2500); // Increased from 1500ms to ensure primary content loads first
 
         // Log performance optimizations status
         console.log("🚀 Event Arcade Finder - Google Apps Script Compatible Optimizations Active!");
@@ -1924,6 +2219,7 @@ async function copyText(text){
           tdps: filterState.tdps,
           marketingPrograms: filterState.marketingPrograms,
           salesTactics: filterState.salesTactics,
+          publishStates: filterState.publishStates,
           page: page || CURRENT_PAGE,
           pageSize: 20,
         };
@@ -1934,22 +2230,54 @@ async function copyText(text){
         FILTER_DEFS.forEach(def => {
           filterState[def.key] = [];
         });
+        filterState.publishStates = []; // Reset publishStates filter
         renderTopFilters(FILTER_OPTIONS);
         clearInstantFilters();
         updateQuickFilterVisuals();
         updateBrowseVisuals('all');
         FILTERS_HAVE_PENDING_CHANGES = false;
-        const applyBtn = getCachedElement('applySearchBtn');
+        const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
           applyBtn.textContent = 'Apply';
           applyBtn.title = '';
         }
-        reloadResults(1);
-        try {
-          if (typeof google !== 'undefined' && google.script && google.script.history) {
-            google.script.history.replace({}, {}, '');
-          }
-        } catch(e) {}
+        // Only reload if in Catalog view
+        if (CURRENT_VIEW === 'catalog') {
+          reloadResults(1);
+          // Preserve Catalog view in URL after reset
+          try {
+            if (typeof google !== 'undefined' && google.script && google.script.history) {
+              google.script.history.replace({view: 'catalog'}, {}, 'view=catalog');
+            }
+          } catch(e) {}
+        } else {
+          // Preserve Discover view in URL
+          try {
+            if (typeof google !== 'undefined' && google.script && google.script.history) {
+              google.script.history.replace({}, {}, '');
+            }
+          } catch(e) {}
+        }
+      }
+
+      function updateResetButtonVisibility() {
+        const resetBtn = getCachedElement('resetBtn');
+        if (!resetBtn) return;
+
+        const q = document.getElementById("globalSearch").value.trim();
+        let hasFilters = !!q;
+        if (!hasFilters) {
+          FILTER_DEFS.forEach(def => {
+            if (filterState[def.key] && filterState[def.key].length > 0) {
+              hasFilters = true;
+            }
+          });
+        }
+        if (!hasFilters && filterState.publishStates && filterState.publishStates.length > 0) {
+          hasFilters = true;
+        }
+
+        resetBtn.style.display = hasFilters ? '' : 'none';
       }
 
       // Instant filter functionality
@@ -2244,6 +2572,273 @@ async function copyText(text){
         }
       }
 
+      // View switching logic
+      var SUPPRESS_HISTORY_PUSH = false;
+
+      function switchView(view, suppressHistory) {
+        // Don't skip initialization - allow view sync even when CURRENT_VIEW already matches
+        const wasAlreadySet = (CURRENT_VIEW === view);
+        CURRENT_VIEW = view;
+        // Track if we set the flag (vs. outer context already set it)
+        const flagSetByUs = suppressHistory && !SUPPRESS_HISTORY_PUSH;
+        if (suppressHistory) SUPPRESS_HISTORY_PUSH = true;
+
+        // Update segmented control visuals
+        document.querySelectorAll('.viewSegment').forEach(segment => {
+          if (segment.dataset.view === view) {
+            segment.classList.add('active');
+          } else {
+            segment.classList.remove('active');
+          }
+        });
+
+        const discoverView = getCachedElement('discoverView');
+        const catalogView = getCachedElement('resultsWrap');
+        const catalogToolbar = getCachedElement('catalogToolbar');
+        const discoverStrip = document.querySelector('.discover-strip');
+        const discoverContext = document.querySelector('.discoverContext');
+        const appliedFiltersBar = getCachedElement('appliedFiltersBar');
+        const summaryBar = document.querySelector('.summaryBar');
+        const pager = getCachedElement('pager');
+
+        if (view === 'discover') {
+          // Show Discover view, hide Catalog-specific elements
+          if (discoverView) discoverView.style.display = 'block';
+          if (catalogView) catalogView.style.display = 'none';
+          if (catalogToolbar) catalogToolbar.style.display = 'none';
+          if (discoverStrip) discoverStrip.style.display = 'none';
+          if (discoverContext) discoverContext.style.display = 'block';
+          if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
+          if (summaryBar) summaryBar.style.display = 'none';
+          if (pager) pager.style.display = 'none';
+
+          // Render Discover sections (only if not already set - avoid duplicate renders)
+          if (!wasAlreadySet) {
+            renderDiscoverView();
+          }
+        } else {
+          // Show Catalog view, restore Catalog-specific elements
+          if (discoverView) discoverView.style.display = 'none';
+          if (catalogView) catalogView.style.display = 'block';
+          if (catalogToolbar) catalogToolbar.style.display = 'block';
+          if (discoverStrip) discoverStrip.style.display = 'block';
+          if (discoverContext) discoverContext.style.display = 'none';
+
+          // Restore summary and pager visibility based on results
+          if (summaryBar) summaryBar.style.display = 'block';
+          renderAppliedFilters();
+
+          // Pager visibility is managed by renderResults
+          const totalPages = TOTAL_PAGES || 0;
+          if (pager && totalPages > 1) {
+            pager.style.display = 'flex';
+          }
+
+          // Load catalog results if not already loaded
+          if (!CURRENT_RESULTS || CURRENT_RESULTS.length === 0) {
+            reloadResults(1);
+          }
+        }
+
+        // Update URL to include view state (unless suppressed during history restoration)
+        if (!SUPPRESS_HISTORY_PUSH && !wasAlreadySet) {
+          pushFilterStateToHash_(true);
+        }
+        // Only reset flag if we set it (preserve outer applyStateParams_() suppression)
+        if (flagSetByUs) {
+          SUPPRESS_HISTORY_PUSH = false;
+        }
+
+        if (!wasAlreadySet) {
+          trackEvent('view_switch', { view });
+        }
+      }
+
+      function renderDiscoverView() {
+        const container = getCachedElement('discoverSections');
+        if (!container) return;
+
+        // Check if cached data is still valid
+        if (DISCOVER_INDEX && DISCOVER_INDEX.expiresAt && Date.now() < DISCOVER_INDEX.expiresAt) {
+          renderDiscoverSections_(DISCOVER_INDEX.sections);
+          return;
+        }
+
+        // Check client cache
+        const cachedSections = getCachedDiscoverSections_();
+        if (cachedSections) {
+          DISCOVER_INDEX = cachedSections;
+          renderDiscoverSections_(cachedSections.sections);
+          // Refresh in background
+          requestDiscoverSectionsInBackground_();
+          return;
+        }
+
+        // Show skeleton while loading
+        renderDiscoverSkeleton_();
+
+        // Request sections (deduplicates in-flight requests)
+        requestDiscoverSectionsInBackground_();
+      }
+
+      function renderDiscoverSections_(sections) {
+        const container = getCachedElement('discoverSections');
+        if (!container || !sections) return;
+
+        if (sections.length === 0) {
+          container.innerHTML = '<p style="color:var(--muted);padding:40px 0;text-align:center;">No sections to display</p>';
+          return;
+        }
+
+        let html = '';
+        sections.forEach(section => {
+          const displayLabel = section.displayLabel || section.tag;
+          const tag = section.tag;
+          const records = section.records || [];
+          const totalCount = section.totalCount || records.length;
+
+          if (records.length === 0) return; // Skip empty sections
+
+          const sectionId = 'section-' + tag;
+          const lowerTag = tag.toLowerCase();
+          html += `
+            <div class="discoverSection" data-tag="${escapeAttr(lowerTag)}">
+              <div class="discoverSectionHeader">
+                <h2 class="discoverSectionTitle">${escapeHtml(displayLabel)}</h2>
+                <span class="discoverSectionCount">${totalCount} ${totalCount === 1 ? 'experience' : 'experiences'}</span>
+                <div class="carouselNav">
+                  <button class="carouselBtn carouselPrev" data-section="${sectionId}" aria-label="Previous ${escapeAttr(displayLabel)} items" disabled>
+                    <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+                    </svg>
+                  </button>
+                  <button class="carouselBtn carouselNext" data-section="${sectionId}" aria-label="Next ${escapeAttr(displayLabel)} items">
+                    <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="discoverSectionCards" id="${sectionId}">
+                ${records.map(record => {
+                  // Populate record cache for drawer
+                  const recordId = String(record.recordId);
+                  RECORD_CACHE.set(recordId, record);
+                  return renderDiscoverCard_(record);
+                }).join('')}
+              </div>
+            </div>
+          `;
+        });
+
+        container.innerHTML = html;
+
+        // Set up carousel navigation
+        container.querySelectorAll('.carouselBtn').forEach(btn => {
+          btn.addEventListener('click', function() {
+            const sectionId = this.getAttribute('data-section');
+            const cardsContainer = document.getElementById(sectionId);
+            if (!cardsContainer) return;
+
+            const scrollAmount = cardsContainer.clientWidth * 0.9; // Scroll ~1 viewport
+            const isNext = this.classList.contains('carouselNext');
+
+            cardsContainer.scrollBy({
+              left: isNext ? scrollAmount : -scrollAmount,
+              behavior: 'smooth'
+            });
+          });
+        });
+
+        // Update carousel button states on scroll
+        container.querySelectorAll('.discoverSectionCards').forEach(cardsContainer => {
+          const updateButtons = () => {
+            const sectionId = cardsContainer.id;
+            const prevBtn = container.querySelector(`.carouselPrev[data-section="${sectionId}"]`);
+            const nextBtn = container.querySelector(`.carouselNext[data-section="${sectionId}"]`);
+            if (!prevBtn || !nextBtn) return;
+
+            const isAtStart = cardsContainer.scrollLeft <= 1;
+            const isAtEnd = cardsContainer.scrollLeft + cardsContainer.clientWidth >= cardsContainer.scrollWidth - 1;
+
+            prevBtn.disabled = isAtStart;
+            nextBtn.disabled = isAtEnd;
+
+            // Hide/show nav based on whether all cards fit
+            const allFit = cardsContainer.scrollWidth <= cardsContainer.clientWidth;
+            const nav = prevBtn.parentElement;
+            if (nav) {
+              nav.style.display = allFit ? 'none' : 'flex';
+            }
+          };
+
+          cardsContainer.addEventListener('scroll', updateButtons);
+          updateButtons(); // Initial state
+
+          // Update on window resize to handle viewport changes
+          window.addEventListener('resize', updateButtons);
+        });
+      }
+
+      function renderDiscoverCard_(record) {
+        return `
+          <div class="discoverSectionCard">
+            ${renderCard(record)}
+          </div>
+        `;
+      }
+
+      // Get display label for a publish state tag (preserves original capitalization)
+      function getPublishStateDisplayLabel_(tag) {
+        // Check DISCOVER_INDEX for original display label
+        if (DISCOVER_INDEX && DISCOVER_INDEX.sections) {
+          for (var i = 0; i < DISCOVER_INDEX.sections.length; i++) {
+            if (DISCOVER_INDEX.sections[i].tag === tag) {
+              return DISCOVER_INDEX.sections[i].displayLabel;
+            }
+          }
+        }
+        // Fallback to built-in mappings
+        if (tag === 'latest') return 'Recently Added';
+        if (tag === 'featured') return 'Featured';
+        // Default: capitalize first letter of tag
+        return tag.charAt(0).toUpperCase() + tag.slice(1);
+      }
+
+      // Deprecated: View all removed in UX refinement, but kept for URL compatibility
+      function viewAllForTag_(tag) {
+        // Clear search text
+        const searchInput = getCachedElement('globalSearch');
+        if (searchInput) searchInput.value = '';
+
+        // Clear all filters
+        FILTER_DEFS.forEach(function(def) {
+          filterState[def.key] = [];
+        });
+
+        // Apply the tag as a publish states filter (tag is lowercase from section)
+        filterState.publishStates = [tag];
+
+        // Switch to catalog view
+        switchView('catalog');
+
+        // Refresh filter UI and apply
+        renderTopFilters(FILTER_OPTIONS);
+        applySearchNow();
+
+        // Get display label (preserves original capitalization from section)
+        var displayLabel = getPublishStateDisplayLabel_(tag);
+        showInfo('Viewing all "' + displayLabel + '" demos', 'Filter');
+      }
+
+      // Handle search from Discover view
+      function applySearchFromDiscover() {
+        if (CURRENT_VIEW === 'discover') {
+          switchView('catalog');
+          applySearchNow();
+        }
+      }
+
 function renderLinkRow(item){
   const url = getPrimaryLink(item);
   if (!url) return "";
@@ -2476,7 +3071,9 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           // Update URL and serve cached result
           const requestSeq = ++RESULTS_REQUEST_SEQ;
           FILTERS_HAVE_PENDING_CHANGES = false;
-          pushFilterStateToHash_(false);
+          if (!SUPPRESS_HISTORY_PUSH) {
+            pushFilterStateToHash_(false);
+          }
           LAST_RESULTS_REQUEST_KEY = requestKey;
           renderResults(cached);
           setResultsLoading(false);
@@ -2495,7 +3092,9 @@ function renderDrawerLink(label, url, actionLabel, recordId){
         // Update URL and start new request
         const requestSeq = ++RESULTS_REQUEST_SEQ;
         FILTERS_HAVE_PENDING_CHANGES = false;
-        pushFilterStateToHash_(false);
+        if (!SUPPRESS_HISTORY_PUSH) {
+          pushFilterStateToHash_(false);
+        }
         LAST_RESULTS_REQUEST_KEY = requestKey;
         setApplyButtonLoading_(true);
         setListLoading_(true);
@@ -2593,6 +3192,19 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           });
         });
 
+        // Add publishStates chips (Section filter)
+        // Filter values are lowercase, get display labels (preserves original capitalization)
+        const publishStatesValues = filterState.publishStates || [];
+        publishStatesValues.forEach(value => {
+          var displayLabel = getPublishStateDisplayLabel_(value);
+          appliedChips.push(`
+            <div class="appliedFilterChip">
+              Section: ${escapeHtml(displayLabel)}
+              <button onclick="removeAppliedFilter('publishStates', '${escapeAttr(value)}')" title="Remove section filter" aria-label="Remove section filter">&times;</button>
+            </div>
+          `);
+        });
+
         if (appliedChips.length > 0) {
           chips.innerHTML = appliedChips.join('');
           bar.style.display = 'flex';
@@ -2621,8 +3233,16 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           }
         }
 
-        // Mark as pending - user must click Apply
-        markFiltersPending_();
+        // Clear pending state and immediately apply
+        FILTERS_HAVE_PENDING_CHANGES = false;
+        const applyBtn = getCachedElement('applyBtn');
+        if (applyBtn) {
+          applyBtn.textContent = 'Apply';
+          applyBtn.title = '';
+        }
+
+        // Immediately reload results (URL updated by reloadResults)
+        reloadResults(1);
       }
 
       function renderTdpCounts(tdpCounts){
@@ -2669,6 +3289,12 @@ function renderDrawerLink(label, url, actionLabel, recordId){
 
 
       function renderResults(res){
+        // Guard: only render catalog results if we're in catalog view
+        if (CURRENT_VIEW !== 'catalog') {
+          setResultsLoading(false);
+          return;
+        }
+
         setResultsLoading(false);
         const items = res.items || [];
         CURRENT_RESULTS = items.slice();

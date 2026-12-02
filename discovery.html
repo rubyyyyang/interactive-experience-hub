@@ -80,7 +80,7 @@
       </div>
 
       <!-- AI Assistant Link -->
-      <a href="https://notebooklm.google.com/notebook/26663614-ab4e-4ae0-ae75-1360c149438f" target="_blank" rel="noopener" class="navButton navLink">
+      <a href="https://notebook.google.com/notebook/26663614-ab4e-4ae0-ae75-1360c149438f/preview" target="_blank" rel="noopener" class="navButton navLink">
         AI Assistant
       </a>
 
@@ -156,71 +156,102 @@
 </header>
 
     <div class="wrap">
-<!-- Page Subtitle -->
-<div class="pageSubtitle">
-  <p class="brand-subtitle">Demo it! Find your Interactive Experiences; from the video demos, to the Interactive Demos. From Livestreams to your Interactive Labs.</p>
-  <div class="brand-sub-subtitle">For public facing material, access: <a href="https://interact.redhat.com" target="_blank" rel="noopener">interact.redhat.com &rarr;</a></div>
+<!-- Page Heading -->
+<h1 class="pageHeading">Explore interactive experiences</h1>
+
+<!-- Page Introduction -->
+<div class="pageIntro">
+  <p class="introText">Discover demos, videos, and hands-on experiences.</p>
+  <div class="introLink">For public facing material, access: <a href="https://interact.redhat.com" target="_blank" rel="noopener">interact.redhat.com &rarr;</a></div>
 </div>
 
-      <div class="toolbarWrap">
-        <div class="toolbar">
-          <div class="searchRow">
-            <div class="field">
-              <div class="label">Search</div>
-              <div class="search-container">
-                <input id="globalSearch" placeholder="Search by title, product, event, creator, TDP, or description"
-                       oninput="handleSearchInput()"
-                       onkeydown="handleSearchKeydown(event)"
-                       onblur="hideRecentSearches()"
-                       title="Search across discovery content" />
-                <div id="recentSearchesDropdown" class="recent-searches"></div>
-              </div>
-            </div>
-            <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
-                <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
-              </svg>
-              <span>More filters</span>
-              <svg class="moreFiltersChevron" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="transition:transform 0.2s;">
-                <path d="M2 3l3 3 3-3"/>
-              </svg>
-            </button>
-            <button class="btn primary" id="applySearchBtn" onclick="applySearchNow()">Apply</button>
-            <button class="btn" onclick="resetFilters()">Reset</button>
-          </div>
+<!-- View Switcher (compact segmented control) -->
+<div class="viewSwitcher">
+  <button class="viewSegment active" data-view="discover" onclick="switchView('discover')" aria-label="Switch to Discover view">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" class="viewIcon">
+      <path d="M8 16.016a7.5 7.5 0 0 0 1.962-14.74A1 1 0 0 0 9 0H7a1 1 0 0 0-.962 1.276A7.5 7.5 0 0 0 8 16.016zm6.5-7.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z"/>
+      <path d="m6.94 7.44 4.95-2.83-2.83 4.95-4.949 2.83 2.828-4.95z"/>
+    </svg>
+    Discover
+  </button>
+  <button class="viewSegment" data-view="catalog" onclick="switchView('catalog')" aria-label="Switch to Browse Catalog view">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" class="viewIcon">
+      <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zm-8 8A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm8 0A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5v-3z"/>
+    </svg>
+    Browse Catalog
+  </button>
+</div>
 
-          <div class="instant-filters">
-            <span class="instant-filter-label">Quick Filters:</span>
-            <div class="instant-pill" onclick="toggleQuickFilter('Red Hat Enterprise Linux')">
-              RHEL
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('Red Hat OpenShift')">
-              OpenShift
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('Ansible Automation Platform')">
-              Ansible
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('AI')">
-              AI
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('Virtualization')">
-              Virtualization
-            </div>
-          </div>
+<!-- Catalog Search & Filter Toolbar (visible only in Browse Catalog view) -->
+<div class="catalogToolbar" id="catalogToolbar" style="display:none;">
+  <div class="toolbarWrap">
+    <div class="toolbar">
+      <!-- Search Row -->
+      <div class="searchRow">
+        <div class="search-container">
+          <svg class="searchIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+          </svg>
+          <input id="globalSearch" placeholder="Search all experiences..."
+                 oninput="handleSearchInput()"
+                 onkeydown="handleSearchKeydown(event)"
+                 onblur="hideRecentSearches()"
+                 title="Search across all experiences" />
+          <div id="recentSearchesDropdown" class="recent-searches"></div>
+        </div>
+        <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
+            <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
+          </svg>
+          <span>More filters</span>
+          <svg class="moreFiltersChevron" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="transition:transform 0.2s;">
+            <path d="M2 3l3 3 3-3"/>
+          </svg>
+        </button>
+        <button class="btn primary" id="applyBtn" onclick="applySearchNow()">Apply</button>
+        <button class="btn" id="resetBtn" onclick="resetFilters()">Reset</button>
+      </div>
 
-          <div class="moreFiltersPanel collapsed" id="moreFiltersPanel">
-            <div class="filterRow">
-            <div class="field" id="filter-slot-products"></div>
-            <div class="field" id="filter-slot-tdps"></div>
-            <div class="field" id="filter-slot-salesTactics"></div>
-            <div class="field" id="filter-slot-marketingPrograms"></div>
-            <div class="field" id="filter-slot-creatorNames"></div>
-          </div>
+      <!-- Quick Filters -->
+      <div class="instant-filters">
+        <span class="instant-filter-label">Quick Filters:</span>
+        <div class="instant-pill" onclick="toggleQuickFilter('Red Hat Enterprise Linux')">
+          RHEL
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('Red Hat OpenShift')">
+          OpenShift
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('Ansible Automation Platform')">
+          Ansible
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('AI')">
+          AI
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('Virtualization')">
+          Virtualization
         </div>
       </div>
-      </div>
 
-      <div class="discover-strip">
+      <!-- Advanced Filters (expandable) -->
+      <div class="moreFiltersPanel collapsed" id="moreFiltersPanel">
+        <div class="filterRow">
+          <div class="field" id="filter-slot-products"></div>
+          <div class="field" id="filter-slot-tdps"></div>
+          <div class="field" id="filter-slot-salesTactics"></div>
+          <div class="field" id="filter-slot-marketingPrograms"></div>
+          <div class="field" id="filter-slot-creatorNames"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Discover Context -->
+<div class="discoverContext" style="display:none;">
+  <p>Explore curated collections of interactive experiences.</p>
+</div>
+
+      <div class="discover-strip" style="display:none;">
         <div class="discover-heading">Browse by Experience</div>
         <div class="discover-row">
               <a class="discover-card" href="#" onclick="event.preventDefault(); browseByExperience('all')">
@@ -274,6 +305,13 @@
             </div>
           </div>
 
+      <!-- Discover View (sections) -->
+      <div class="discoverView" id="discoverView">
+        <div class="discoverSections" id="discoverSections">
+          <!-- Sections will be rendered here -->
+        </div>
+      </div>
+
       <div class="appliedFiltersBar" id="appliedFiltersBar" style="display:none;">
         <div class="appliedFiltersLabel">Applied filters:</div>
         <div class="appliedFiltersChips" id="appliedFiltersChips"></div>
@@ -286,7 +324,7 @@
 
       <div class="resultsMeta" id="tdpStrip" style="display:none;"></div>
 
-      <div class="resultsWrap" id="resultsWrap">
+      <div class="resultsWrap" id="resultsWrap" style="display:none;">
       <div class="listLoadingBar" aria-hidden="true"></div>
       <div class="grid" id="results"></div>
     </div>
