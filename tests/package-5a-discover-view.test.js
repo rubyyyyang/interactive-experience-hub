@@ -555,7 +555,7 @@ test('applyStateParams_() restores view state', () => {
 test('applyStateParams_() clears stale filters', () => {
   const applyFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function applyStateParams_(params)'),
-    discoveryJsContent.indexOf('function applyStateParams_(params)') + 1800
+    discoveryJsContent.indexOf('function applyStateParams_(params)') + 2500
   );
   assertContains(applyFunc, 'filterState[def.key] = []', 'Should clear filters not in restored state');
 });

@@ -270,6 +270,16 @@ function getDiscoverSections() {
     if (records.length > 0) {
       // Use override if exists, otherwise first-seen capitalization
       const finalLabel = displayLabelOverrides[facetKey] || displayLabel || facetKey;
+
+      // Sort Latest section by latestStart descending (newest first)
+      if (facetKey === 'latest') {
+        records.sort((a, b) => {
+          const aDate = a.latestStart ? new Date(a.latestStart).getTime() : 0;
+          const bDate = b.latestStart ? new Date(b.latestStart).getTime() : 0;
+          return bDate - aDate; // Descending: newest first
+        });
+      }
+
       sections.push({
         tag: facetKey, // lowercase for filtering
         displayLabel: finalLabel,

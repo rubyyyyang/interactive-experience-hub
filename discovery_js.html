@@ -319,9 +319,21 @@
             targetView = 'catalog';
           } else if (params.view === 'discover') {
             targetView = 'discover';
-          } else if (params.q || params.products || params.formats || params.publishStates || params.page) {
-            // Has search/filter params but no explicit view → catalog for compatibility
-            targetView = 'catalog';
+          } else {
+            // Check for any search or filter params - if present, default to catalog for legacy URL compatibility
+            var hasFilters = params.q || params.publishStates || params.page;
+            if (!hasFilters) {
+              // Check all FILTER_DEFS keys
+              for (var i = 0; i < FILTER_DEFS.length; i++) {
+                if (params[FILTER_DEFS[i].key]) {
+                  hasFilters = true;
+                  break;
+                }
+              }
+            }
+            if (hasFilters) {
+              targetView = 'catalog';
+            }
           }
         }
         if (targetView !== CURRENT_VIEW) {
@@ -550,7 +562,7 @@
 
       function setApplyButtonLoading_(isLoading) {
         SEARCH_IS_LOADING = !!isLoading;
-        const btn = getCachedElement("applySearchBtn");
+        const btn = getCachedElement("applyBtn");
         if (!btn) return;
         btn.disabled = false;
         btn.innerText = isLoading ? "Searching..." : "Apply";
@@ -572,7 +584,7 @@
 
       function markFiltersPending_() {
         FILTERS_HAVE_PENDING_CHANGES = true;
-        const applyBtn = getCachedElement('applySearchBtn');
+        const applyBtn = getCachedElement('applyBtn');
         if (applyBtn && applyBtn.textContent === 'Apply') {
           applyBtn.textContent = 'Apply*';
           applyBtn.title = 'Apply pending filter and search changes';
@@ -580,20 +592,8 @@
       }
 
       // Search from Discover view - clears unrelated hidden filters and searches full catalog
-      function searchFromDiscover() {
-        // Clear all filters except search text (unrelated hidden filters)
-        FILTER_DEFS.forEach(function(def) {
-          filterState[def.key] = [];
-        });
-        filterState.publishStates = [];
-
-        // Switch to catalog and execute search
-        switchView('catalog');
-        reloadResults(1);
-      }
-
       function applySearchNow() {
-        // If in Discover view, switch to catalog first
+        // If in Discover view, switch to Catalog first
         if (CURRENT_VIEW === 'discover') {
           switchView('catalog');
         }
@@ -601,7 +601,7 @@
         clearTimeout(searchTimeout);
         pendingSearches = [];
         FILTERS_HAVE_PENDING_CHANGES = false;
-        const applyBtn = getCachedElement('catalogApplyBtn');
+        const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
           applyBtn.textContent = 'Apply';
           applyBtn.title = '';
@@ -2032,12 +2032,15 @@ async function copyText(text){
         updateQuickFilterVisuals();
         updateBrowseVisuals('all');
         FILTERS_HAVE_PENDING_CHANGES = false;
-        const applyBtn = getCachedElement('applySearchBtn');
+        const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
           applyBtn.textContent = 'Apply';
           applyBtn.title = '';
         }
-        reloadResults(1);
+        // Only reload if in Catalog view
+        if (CURRENT_VIEW === 'catalog') {
+          reloadResults(1);
+        }
         try {
           if (typeof google !== 'undefined' && google.script && google.script.history) {
             google.script.history.replace({}, {}, '');
@@ -2357,39 +2360,17 @@ async function copyText(text){
           }
         });
 
-        // Update button visibility in shared search area
-        const discoverSearchBtn = getCachedElement('discoverSearchBtn');
-        const catalogApplyBtn = getCachedElement('catalogApplyBtn');
-        const catalogResetBtn = getCachedElement('catalogResetBtn');
-        const moreFiltersBtn = getCachedElement('moreFiltersBtn');
-
-        if (view === 'discover') {
-          if (discoverSearchBtn) discoverSearchBtn.style.display = '';
-          if (moreFiltersBtn) moreFiltersBtn.style.display = 'none';
-          if (catalogApplyBtn) catalogApplyBtn.style.display = 'none';
-          if (catalogResetBtn) catalogResetBtn.style.display = 'none';
-        } else {
-          if (discoverSearchBtn) discoverSearchBtn.style.display = 'none';
-          if (moreFiltersBtn) moreFiltersBtn.style.display = '';
-          if (catalogApplyBtn) catalogApplyBtn.style.display = '';
-          if (catalogResetBtn) catalogResetBtn.style.display = '';
-        }
-
         const discoverView = getCachedElement('discoverView');
         const catalogView = getCachedElement('resultsWrap');
-        const moreFiltersPanel = document.querySelector('.moreFiltersPanel');
-        const instantFilters = document.querySelector('.instant-filters');
         const discoverStrip = document.querySelector('.discover-strip');
         const appliedFiltersBar = getCachedElement('appliedFiltersBar');
         const summaryBar = document.querySelector('.summaryBar');
         const pager = getCachedElement('pager');
 
         if (view === 'discover') {
-          // Show Discover view, hide Catalog elements
+          // Show Discover view, hide Catalog-specific elements
           if (discoverView) discoverView.style.display = 'block';
           if (catalogView) catalogView.style.display = 'none';
-          if (moreFiltersPanel) moreFiltersPanel.style.display = 'none';
-          if (instantFilters) instantFilters.style.display = 'none';
           if (discoverStrip) discoverStrip.style.display = 'none';
           if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
           if (summaryBar) summaryBar.style.display = 'none';
@@ -2398,20 +2379,10 @@ async function copyText(text){
           // Render Discover sections
           renderDiscoverView();
         } else {
-          // Show catalog view, restore Catalog elements
+          // Show Catalog view, restore Catalog-specific elements
           if (discoverView) discoverView.style.display = 'none';
           if (catalogView) catalogView.style.display = 'block';
-          if (instantFilters) instantFilters.style.display = '';
           if (discoverStrip) discoverStrip.style.display = 'block';
-
-          // Restore More Filters panel state if it was expanded
-          if (moreFiltersPanel) {
-            const wasExpanded = !moreFiltersPanel.classList.contains('collapsed');
-            moreFiltersPanel.style.display = '';
-            if (wasExpanded) {
-              moreFiltersPanel.style.display = 'block';
-            }
-          }
 
           // Restore summary and pager visibility based on results
           if (summaryBar) summaryBar.style.display = 'block';
