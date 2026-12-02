@@ -248,8 +248,9 @@ function getDiscoverSections() {
     const records = [];
 
     // Get display label from first record's publishStateTags
+    // Load all records in section (no 8-record limit - carousel handles overflow)
     let displayLabel = null;
-    for (let i = 0; i < recordIds.length && records.length < 8; i++) {
+    for (let i = 0; i < recordIds.length; i++) {
       const record = recordMap[String(recordIds[i])];
       if (record && record.isDiscoverable) {
         // Find matching tag from record for display capitalization

@@ -1,10 +1,10 @@
 # Package 5A: Discover View with Section-Based Browsing
 
-**Status**: 🔄 In Development  
+**Status**: 🔄 Awaiting Human UI Acceptance (DEV deployed)  
 **Branch**: feature/package-5a-discover  
 **PR**: Pending creation  
 **Merged**: ❌ No  
-**DEV Verified**: ⏸️ Pending  
+**DEV Verified**: 🔄 Awaiting acceptance  
 **Production**: No
 
 ---
@@ -17,12 +17,25 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
 
 ## Frozen Scope
 
-### Core Requirements
+### UX Refinement (2026-12-02)
+
+Based on human review of DEV interface (commit 85c5437), the following product decisions supersede conflicting core requirements below:
+
+1. **Shared Search** - Moved above view switcher for consistent presence across both views
+2. **Segmented Control** - Replaced full-width tabs with compact inline control positioned above view content
+3. **Discover as Default** - Fresh visits land on Discover, not Browse Catalog; existing filtered URLs preserve Browse Catalog compatibility
+4. **Carousel Navigation** - Replaced "View all" links with Previous/Next buttons; removed 8-record limit; all section records accessible via horizontal scroll
+5. **Section Hierarchy** - Increased section titles to 22px, added record counts, reduced card height by ~12%
+6. **Featured Badge** - Hidden in Featured section to reduce visual noise
+7. **URL Serialization** - Reversed to catalog=explicit, discover=implicit (default)
+8. **View-Specific Search Actions** - Search button for Discover (switches to Catalog + searches), Apply/Reset for Catalog
+
+### Core Requirements (Superseded where noted)
 
 1. **Two-View System**
-   - Tab switcher between "Discover" and "Browse Catalog"
-   - Tabs positioned between page subtitle and search toolbar
-   - Browse Catalog as default view
+   - ~~Tab switcher~~ **Segmented control** between "Discover" and "Browse Catalog"
+   - ~~Tabs positioned between page subtitle and search toolbar~~ **Positioned below shared search**
+   - ~~Browse Catalog as default view~~ **Discover as default view**
    - View state preserved when switching
 
 2. **Discover View Organization**
@@ -32,19 +45,19 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
    - Latest section appears second (displays as "Recently Added")
    - Other sections sorted alphabetically by tag name
    - Empty sections hidden automatically
-   - Up to 8 cards per section with horizontal scrolling
+   - ~~Up to 8 cards per section~~ **All records accessible via carousel**
    - Records with multiple tags appear in multiple sections
 
-3. **View All Functionality**
-   - Each section has "View all" link
-   - Clicking switches to Browse Catalog with that tag's filter applied
-   - Clears other filters to show complete tag results
-   - Preserves search text if present
+3. ~~**View All Functionality**~~ **Carousel Navigation**
+   - ~~Each section has "View all" link~~ **Previous/Next buttons**
+   - ~~Clicking switches to Browse Catalog with that tag's filter applied~~ **Buttons scroll horizontally within section**
+   - ~~Clears other filters to show complete tag results~~ **N/A**
+   - ~~Preserves search text if present~~ **N/A**
 
 4. **Search Integration**
-   - Search input visible in Discover view
+   - **Search input positioned above view switcher**
    - Typing marks pending but doesn't switch views
-   - Clicking Apply or pressing Enter switches to Browse Catalog and executes search
+   - **Clicking Search (Discover) or Apply (Catalog) switches to Browse Catalog and executes search**
 
 5. **Filter State Preservation**
    - Option B: Preserve filter state when switching views

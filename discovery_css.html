@@ -468,48 +468,83 @@
       }
 
       /* View Tabs */
-      .viewTabs {
-        display: flex;
-        gap: 4px;
-        padding: 0 0 20px 0;
+      /* Shared search above view switcher */
+      .sharedSearchWrap {
         max-width: 1600px;
-        margin: 0 auto;
-        border-bottom: 1px solid var(--border);
-      }
-
-      .viewTab {
+        margin: 0 auto 16px;
         display: flex;
         align-items: center;
-        padding: 10px 20px;
+        gap: 8px;
+      }
+
+      .sharedSearchWrap .search-container {
+        flex: 1;
+        position: relative;
+      }
+
+      .sharedSearchWrap input {
+        width: 100%;
+        padding: 10px 14px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 15px;
+        transition: border-color 0.2s;
+      }
+
+      .sharedSearchWrap input:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+
+      /* Compact segmented control */
+      .viewSwitcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
+        max-width: 1600px;
+        margin: 0 auto 20px;
+        padding: 3px;
+        background: rgba(0,0,0,0.04);
+        border-radius: 8px;
+      }
+
+      [data-theme="dark"] .viewSwitcher {
+        background: rgba(255,255,255,0.06);
+      }
+
+      .viewSegment {
+        display: flex;
+        align-items: center;
+        padding: 8px 20px;
         background: transparent;
         border: none;
-        border-bottom: 2px solid transparent;
         color: var(--muted);
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 500;
         cursor: pointer;
         transition: all 0.2s;
+        border-radius: 6px;
         position: relative;
-        margin-bottom: -1px;
       }
 
-      .viewTab:hover {
+      .viewSegment:hover {
         color: var(--ink);
-        background: rgba(109, 40, 217, 0.04);
       }
 
-      .viewTab.active {
-        color: var(--accent);
-        border-bottom-color: var(--accent);
+      .viewSegment.active {
+        background: var(--accent);
+        color: white;
+        box-shadow: 0 1px 3px rgba(109, 40, 217, 0.3);
       }
 
-      .viewTab svg {
-        opacity: 0.7;
-        transition: opacity 0.2s;
+      .viewSegment:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
-      .viewTab.active svg {
-        opacity: 1;
+      /* Catalog-only toolbar elements */
+      .toolbar.catalog-only {
+        display: none;
       }
 
       /* Responsive */
@@ -1317,32 +1352,58 @@
       .discoverSectionHeader {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        margin-bottom: 12px;
+        gap: 12px;
+        margin-bottom: 16px;
       }
 
       .discoverSectionTitle {
-        font-size: 16px;
+        font-size: 22px;
         font-weight: 600;
         color: var(--ink);
         margin: 0;
+        flex: 0 0 auto;
       }
 
-      .discoverSectionViewAll {
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--accent);
-        text-decoration: none;
+      .discoverSectionCount {
+        font-size: 14px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      .carouselNav {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+
+      .carouselBtn {
+        width: 32px;
+        height: 32px;
         display: flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 8px;
-        border-radius: 4px;
-        transition: all 0.15s;
+        justify-content: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s;
+        color: var(--ink);
       }
 
-      .discoverSectionViewAll:hover {
+      .carouselBtn:hover:not(:disabled) {
         background: var(--accent2);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .carouselBtn:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+      }
+
+      .carouselBtn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .discoverSectionCards {
@@ -1350,17 +1411,26 @@
         gap: 12px;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
+        scroll-snap-type: x proximity;
+        scroll-behavior: smooth;
         scrollbar-width: thin;
+        scrollbar-color: rgba(0,0,0,0.15) transparent;
         padding-bottom: 8px;
       }
 
+      @media (prefers-reduced-motion: reduce) {
+        .discoverSectionCards {
+          scroll-behavior: auto;
+        }
+      }
+
       .discoverSectionCards::-webkit-scrollbar {
-        height: 6px;
+        height: 4px;
       }
 
       .discoverSectionCards::-webkit-scrollbar-thumb {
-        background: var(--border);
-        border-radius: 3px;
+        background: rgba(0,0,0,0.15);
+        border-radius: 2px;
       }
 
       .discoverSectionCards::-webkit-scrollbar-track {
@@ -1370,6 +1440,25 @@
       .discoverSectionCard {
         flex: 0 0 280px;
         max-width: 280px;
+        scroll-snap-align: start;
+      }
+
+      /* Reduce Discover card height by ~12% */
+      .discoverSectionCard .card {
+        min-height: 230px;
+      }
+
+      .discoverSectionCard .cardHeader {
+        padding: 10px 12px 8px 12px;
+      }
+
+      .discoverSectionCard .cardBody {
+        padding: 10px 12px;
+      }
+
+      /* Hide Featured badge within Featured section */
+      .discoverSection:first-child .pill.pillFeatured {
+        display: none;
       }
 
       .grid{

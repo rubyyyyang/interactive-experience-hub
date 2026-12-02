@@ -50,7 +50,7 @@
       let SYNONYM_MAP = {};
 
       // View state
-      let CURRENT_VIEW = 'catalog'; // 'discover' or 'catalog'
+      let CURRENT_VIEW = 'discover'; // 'discover' or 'catalog' - default to discover for fresh visits
       let DISCOVER_INDEX = null; // Full discovery index for Discover view
 
       var THEME_KEY = 'eventArcadeTheme';
@@ -242,9 +242,8 @@
         var publishStatesVals = filterState.publishStates || [];
         if (publishStatesVals.length) state.publishStates = publishStatesVals.join(',');
         if (CURRENT_PAGE > 1) state.page = String(CURRENT_PAGE);
-        // Include view state (discover vs catalog)
-        if (CURRENT_VIEW === 'discover') state.view = 'discover';
-        // Default is catalog, so only serialize when discover
+        // Include view state - Catalog is explicit, Discover is default
+        if (CURRENT_VIEW === 'catalog') state.view = 'catalog';
         return state;
       }
 
@@ -271,7 +270,12 @@
           if (typeof google !== 'undefined' && google.script && google.script.url) {
             google.script.url.getLocation(function(location) {
               var hash = location.hash || '';
-              if (!hash) return;
+
+              // No hash = fresh visit, render default Discover view
+              if (!hash) {
+                renderDiscoverView();
+                return;
+              }
 
               // Handle special deep link: #saved-demos
               if (hash === 'saved-demos') {
@@ -291,14 +295,27 @@
       }
 
       function applyStateParams_(params) {
-        // Missing history state (null) = restore to initial empty Catalog
         var applied = false;
 
         // Suppress all history mutations during restoration
         SUPPRESS_HISTORY_PUSH = true;
 
-        // Restore view state first (default to catalog if no params)
-        var targetView = params && params.view === 'discover' ? 'discover' : 'catalog';
+        // Determine target view:
+        // - Explicit view=catalog → catalog
+        // - Explicit view=discover → discover
+        // - No params (null/empty) → discover (fresh visit default)
+        // - Has search/filter params but no view → catalog (existing filtered URLs)
+        var targetView = 'discover'; // default for fresh visits
+        if (params) {
+          if (params.view === 'catalog') {
+            targetView = 'catalog';
+          } else if (params.view === 'discover') {
+            targetView = 'discover';
+          } else if (params.q || params.products || params.formats || params.publishStates || params.page) {
+            // Has search/filter params but no explicit view → catalog for compatibility
+            targetView = 'catalog';
+          }
+        }
         if (targetView !== CURRENT_VIEW) {
           switchView(targetView, true); // true = suppress history (redundant with global flag, but explicit)
           applied = true;
@@ -554,6 +571,19 @@
         }
       }
 
+      // Search from Discover view - clears unrelated hidden filters and searches full catalog
+      function searchFromDiscover() {
+        // Clear all filters except search text (unrelated hidden filters)
+        FILTER_DEFS.forEach(function(def) {
+          filterState[def.key] = [];
+        });
+        filterState.publishStates = [];
+
+        // Switch to catalog and execute search
+        switchView('catalog');
+        reloadResults(1);
+      }
+
       function applySearchNow() {
         // If in Discover view, switch to catalog first
         if (CURRENT_VIEW === 'discover') {
@@ -563,7 +593,7 @@
         clearTimeout(searchTimeout);
         pendingSearches = [];
         FILTERS_HAVE_PENDING_CHANGES = false;
-        const applyBtn = getCachedElement('applySearchBtn');
+        const applyBtn = getCachedElement('catalogApplyBtn');
         if (applyBtn) {
           applyBtn.textContent = 'Apply';
           applyBtn.title = '';
@@ -2310,14 +2340,29 @@ async function copyText(text){
         const flagSetByUs = suppressHistory && !SUPPRESS_HISTORY_PUSH;
         if (suppressHistory) SUPPRESS_HISTORY_PUSH = true;
 
-        // Update tab visuals
-        document.querySelectorAll('.viewTab').forEach(tab => {
-          if (tab.dataset.view === view) {
-            tab.classList.add('active');
+        // Update segmented control visuals
+        document.querySelectorAll('.viewSegment').forEach(segment => {
+          if (segment.dataset.view === view) {
+            segment.classList.add('active');
           } else {
-            tab.classList.remove('active');
+            segment.classList.remove('active');
           }
         });
+
+        // Update search button visibility
+        const discoverSearchBtn = getCachedElement('discoverSearchBtn');
+        const catalogApplyBtn = getCachedElement('catalogApplyBtn');
+        const catalogResetBtn = getCachedElement('catalogResetBtn');
+
+        if (view === 'discover') {
+          if (discoverSearchBtn) discoverSearchBtn.style.display = '';
+          if (catalogApplyBtn) catalogApplyBtn.style.display = 'none';
+          if (catalogResetBtn) catalogResetBtn.style.display = 'none';
+        } else {
+          if (discoverSearchBtn) discoverSearchBtn.style.display = 'none';
+          if (catalogApplyBtn) catalogApplyBtn.style.display = '';
+          if (catalogResetBtn) catalogResetBtn.style.display = '';
+        }
 
         const discoverView = getCachedElement('discoverView');
         const catalogView = getCachedElement('resultsWrap');
@@ -2426,18 +2471,26 @@ async function copyText(text){
 
           if (records.length === 0) return; // Skip empty sections
 
+          const sectionId = 'section-' + tag;
           html += `
             <div class="discoverSection">
               <div class="discoverSectionHeader">
                 <h2 class="discoverSectionTitle">${escapeHtml(displayLabel)}</h2>
-                <a href="#" class="discoverSectionViewAll" data-section-tag="${escapeAttr(tag)}">
-                  View all${totalCount > records.length ? ' (' + totalCount + ')' : ''}
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
-                  </svg>
-                </a>
+                <span class="discoverSectionCount">${totalCount} ${totalCount === 1 ? 'experience' : 'experiences'}</span>
+                <div class="carouselNav">
+                  <button class="carouselBtn carouselPrev" data-section="${sectionId}" aria-label="Previous ${escapeAttr(displayLabel)} items" disabled>
+                    <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+                    </svg>
+                  </button>
+                  <button class="carouselBtn carouselNext" data-section="${sectionId}" aria-label="Next ${escapeAttr(displayLabel)} items">
+                    <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
-              <div class="discoverSectionCards">
+              <div class="discoverSectionCards" id="${sectionId}">
                 ${records.map(record => {
                   // Populate record cache for drawer
                   const recordId = String(record.recordId);
@@ -2451,15 +2504,45 @@ async function copyText(text){
 
         container.innerHTML = html;
 
-        // Set up event delegation for View all links
-        container.querySelectorAll('.discoverSectionViewAll').forEach(link => {
-          link.addEventListener('click', function(event) {
-            event.preventDefault();
-            const tag = this.getAttribute('data-section-tag');
-            if (tag) {
-              viewAllForTag_(tag);
-            }
+        // Set up carousel navigation
+        container.querySelectorAll('.carouselBtn').forEach(btn => {
+          btn.addEventListener('click', function() {
+            const sectionId = this.getAttribute('data-section');
+            const cardsContainer = document.getElementById(sectionId);
+            if (!cardsContainer) return;
+
+            const scrollAmount = cardsContainer.clientWidth * 0.9; // Scroll ~1 viewport
+            const isNext = this.classList.contains('carouselNext');
+
+            cardsContainer.scrollBy({
+              left: isNext ? scrollAmount : -scrollAmount,
+              behavior: 'smooth'
+            });
           });
+        });
+
+        // Update carousel button states on scroll
+        container.querySelectorAll('.discoverSectionCards').forEach(cardsContainer => {
+          const updateButtons = () => {
+            const sectionId = cardsContainer.id;
+            const prevBtn = container.querySelector(`.carouselPrev[data-section="${sectionId}"]`);
+            const nextBtn = container.querySelector(`.carouselNext[data-section="${sectionId}"]`);
+            if (!prevBtn || !nextBtn) return;
+
+            const isAtStart = cardsContainer.scrollLeft <= 1;
+            const isAtEnd = cardsContainer.scrollLeft + cardsContainer.clientWidth >= cardsContainer.scrollWidth - 1;
+
+            prevBtn.disabled = isAtStart;
+            nextBtn.disabled = isAtEnd;
+
+            // Hide nav if all cards fit
+            const allFit = cardsContainer.scrollWidth <= cardsContainer.clientWidth;
+            const nav = prevBtn.parentElement;
+            if (nav && allFit) nav.style.display = 'none';
+          };
+
+          cardsContainer.addEventListener('scroll', updateButtons);
+          updateButtons(); // Initial state
         });
       }
 
@@ -2488,6 +2571,7 @@ async function copyText(text){
         return tag.charAt(0).toUpperCase() + tag.slice(1);
       }
 
+      // Deprecated: View all removed in UX refinement, but kept for URL compatibility
       function viewAllForTag_(tag) {
         // Clear search text
         const searchInput = getCachedElement('globalSearch');

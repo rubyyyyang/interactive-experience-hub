@@ -319,12 +319,12 @@ test('getDiscoverSections maps Latest to Recently Added', () => {
   assertContains(funcBody, "'latest': 'Recently Added'", 'Should map latest to Recently Added display label');
 });
 
-test('getDiscoverSections limits to 8 records per section', () => {
+test('getDiscoverSections loads all section records', () => {
   const funcBody = discoveryWebAppContent.substring(
     discoveryWebAppContent.indexOf('function getDiscoverSections()'),
-    discoveryWebAppContent.indexOf('function getDiscoverSections()') + 2500
+    discoveryWebAppContent.indexOf('function getDiscoverSections()') + 3500
   );
-  assertContains(funcBody, 'records.length < 8', 'Should limit to 8 records per section');
+  assertContains(funcBody, 'recordIds.length', 'Should iterate through all recordIds (UX refinement removed 8-record limit)');
 });
 
 test('getDiscoverSections sorts Featured first, Latest second', () => {
@@ -365,7 +365,7 @@ test('buildFilterStateObject_() includes publishStates', () => {
 test('applyStateParams_() restores publishStates', () => {
   const applyFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function applyStateParams_('),
-    discoveryJsContent.indexOf('function applyStateParams_(') + 1800
+    discoveryJsContent.indexOf('function applyStateParams_(') + 2500
   );
   assertContains(applyFunc, 'params.publishStates', 'applyStateParams_ should restore publishStates from URL');
   assertContains(applyFunc, 'filterState.publishStates', 'Should set filterState.publishStates');
@@ -398,18 +398,18 @@ test('switchView function defined', () => {
   );
 });
 
-test('CURRENT_VIEW defaults to catalog', () => {
+test('CURRENT_VIEW defaults to discover', () => {
   assertContains(
     discoveryJsContent,
-    "let CURRENT_VIEW = 'catalog'",
-    'CURRENT_VIEW should default to catalog'
+    "let CURRENT_VIEW = 'discover'",
+    'CURRENT_VIEW should default to discover (UX refinement)'
   );
 });
 
 test('switchView calls renderDiscoverView for discover', () => {
   const switchFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function switchView(view, suppressHistory)'),
-    discoveryJsContent.indexOf('function switchView(view, suppressHistory)') + 3000
+    discoveryJsContent.indexOf('function switchView(view, suppressHistory)') + 4500
   );
   assertContains(switchFunc, 'renderDiscoverView()', 'Should call renderDiscoverView for discover view');
 });
@@ -444,7 +444,7 @@ test('renderDiscoverView checks expiration', () => {
 test('renderDiscoverSections_ populates RECORD_CACHE', () => {
   const renderFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function renderDiscoverSections_'),
-    discoveryJsContent.indexOf('function renderDiscoverSections_') + 1800
+    discoveryJsContent.indexOf('function renderDiscoverSections_') + 4500
   );
   assertContains(renderFunc, 'RECORD_CACHE.set', 'Should populate RECORD_CACHE with records');
 });
@@ -458,16 +458,21 @@ test('viewAllForTag_ function defined', () => {
   );
 });
 
-test('viewAllForTag_ uses event delegation', () => {
+test('Carousel navigation uses data attributes', () => {
   assertContains(
     discoveryJsContent,
-    'data-section-tag',
-    'Should use data-section-tag attribute'
+    'data-section',
+    'Should use data-section attribute for carousel'
   );
   assertContains(
     discoveryJsContent,
-    "getAttribute('data-section-tag')",
-    'Should read tag from data attribute'
+    "getAttribute('data-section')",
+    'Should read section from data attribute'
+  );
+  assertContains(
+    discoveryJsContent,
+    'carouselBtn',
+    'Should have carousel button class'
   );
 });
 
@@ -528,8 +533,8 @@ test('buildFilterStateObject_() includes view state', () => {
     discoveryJsContent.indexOf('function buildFilterStateObject_()'),
     discoveryJsContent.indexOf('function buildFilterStateObject_()') + 800
   );
-  assertContains(buildFunc, "CURRENT_VIEW === 'discover'", 'Should check current view');
-  assertContains(buildFunc, "state.view = 'discover'", 'Should set view in state when discover');
+  assertContains(buildFunc, "CURRENT_VIEW === 'catalog'", 'Should check current view (catalog explicit)');
+  assertContains(buildFunc, "state.view = 'catalog'", 'Should set view in state when catalog (discover is default)');
 });
 
 test('applyStateParams_() restores view state', () => {
@@ -552,7 +557,7 @@ test('applyStateParams_() clears stale filters', () => {
 test('switchView() pushes history state', () => {
   const switchFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function switchView(view, suppressHistory)'),
-    discoveryJsContent.indexOf('function switchView(view, suppressHistory)') + 4000
+    discoveryJsContent.indexOf('function switchView(view, suppressHistory)') + 4500
   );
   assertContains(switchFunc, 'pushFilterStateToHash_', 'Should push history state after view change');
   assertContains(switchFunc, '!SUPPRESS_HISTORY_PUSH', 'Should check suppression flag');

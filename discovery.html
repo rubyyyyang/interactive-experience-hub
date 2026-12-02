@@ -162,37 +162,35 @@
   <div class="brand-sub-subtitle">For public facing material, access: <a href="https://interact.redhat.com" target="_blank" rel="noopener">interact.redhat.com &rarr;</a></div>
 </div>
 
-<!-- View Tabs -->
-<div class="viewTabs">
-  <button class="viewTab" data-view="discover" onclick="switchView('discover')" aria-label="Switch to Discover view">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" style="margin-right:6px;">
-      <path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492zM5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0z"/>
-      <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.893 3.434-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.893-1.64-.902-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52l-.094-.319zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.292-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.292c.415.764-.42 1.6-1.185 1.184l-.292-.159a1.873 1.873 0 0 0-2.692 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.693-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.292A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.377l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115l.094-.319z"/>
-    </svg>
+<!-- Shared Search (above view switcher) -->
+<div class="sharedSearchWrap">
+  <div class="search-container">
+    <input id="globalSearch" placeholder="Search all experiences..."
+           oninput="handleSearchInput()"
+           onkeydown="handleSearchKeydown(event)"
+           onblur="hideRecentSearches()"
+           title="Search across all experiences" />
+    <div id="recentSearchesDropdown" class="recent-searches"></div>
+  </div>
+  <!-- View-specific search actions (initially hidden, shown based on CURRENT_VIEW) -->
+  <button class="btn primary" id="discoverSearchBtn" onclick="searchFromDiscover()" style="display:none;">Search</button>
+  <button class="btn primary" id="catalogApplyBtn" onclick="applySearchNow()">Apply</button>
+  <button class="btn" id="catalogResetBtn" onclick="resetFilters()">Reset</button>
+</div>
+
+<!-- View Switcher (compact segmented control) -->
+<div class="viewSwitcher">
+  <button class="viewSegment active" data-view="discover" onclick="switchView('discover')" aria-label="Switch to Discover view">
     Discover
   </button>
-  <button class="viewTab active" data-view="catalog" onclick="switchView('catalog')" aria-label="Switch to Browse Catalog view">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" style="margin-right:6px;">
-      <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zm-8 8A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm8 0A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5v-3z"/>
-    </svg>
+  <button class="viewSegment" data-view="catalog" onclick="switchView('catalog')" aria-label="Switch to Browse Catalog view">
     Browse Catalog
   </button>
 </div>
 
       <div class="toolbarWrap">
-        <div class="toolbar">
+        <div class="toolbar catalog-only">
           <div class="searchRow">
-            <div class="field">
-              <div class="label">Search</div>
-              <div class="search-container">
-                <input id="globalSearch" placeholder="Search by title, product, event, creator, TDP, or description"
-                       oninput="handleSearchInput()"
-                       onkeydown="handleSearchKeydown(event)"
-                       onblur="hideRecentSearches()"
-                       title="Search across discovery content" />
-                <div id="recentSearchesDropdown" class="recent-searches"></div>
-              </div>
-            </div>
             <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
                 <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
@@ -202,8 +200,6 @@
                 <path d="M2 3l3 3 3-3"/>
               </svg>
             </button>
-            <button class="btn primary" id="applySearchBtn" onclick="applySearchNow()">Apply</button>
-            <button class="btn" onclick="resetFilters()">Reset</button>
           </div>
 
           <div class="instant-filters">
