@@ -172,6 +172,16 @@
            title="Search across all experiences" />
     <div id="recentSearchesDropdown" class="recent-searches"></div>
   </div>
+  <!-- More Filters button (Catalog only) -->
+  <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel" style="display:none;">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
+      <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
+    </svg>
+    <span>More filters</span>
+    <svg class="moreFiltersChevron" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="transition:transform 0.2s;">
+      <path d="M2 3l3 3 3-3"/>
+    </svg>
+  </button>
   <!-- View-specific search actions (initially hidden, shown based on CURRENT_VIEW) -->
   <button class="btn primary" id="discoverSearchBtn" onclick="searchFromDiscover()" style="display:none;">Search</button>
   <button class="btn primary" id="catalogApplyBtn" onclick="applySearchNow()">Apply</button>
@@ -188,49 +198,34 @@
   </button>
 </div>
 
-      <div class="toolbarWrap">
-        <div class="toolbar catalog-only">
-          <div class="searchRow">
-            <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
-                <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
-              </svg>
-              <span>More filters</span>
-              <svg class="moreFiltersChevron" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="transition:transform 0.2s;">
-                <path d="M2 3l3 3 3-3"/>
-              </svg>
-            </button>
-          </div>
-
-          <div class="instant-filters">
-            <span class="instant-filter-label">Quick Filters:</span>
-            <div class="instant-pill" onclick="toggleQuickFilter('Red Hat Enterprise Linux')">
-              RHEL
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('Red Hat OpenShift')">
-              OpenShift
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('Ansible Automation Platform')">
-              Ansible
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('AI')">
-              AI
-            </div>
-            <div class="instant-pill" onclick="toggleQuickFilter('Virtualization')">
-              Virtualization
-            </div>
-          </div>
-
-          <div class="moreFiltersPanel collapsed" id="moreFiltersPanel">
-            <div class="filterRow">
-            <div class="field" id="filter-slot-products"></div>
-            <div class="field" id="filter-slot-tdps"></div>
-            <div class="field" id="filter-slot-salesTactics"></div>
-            <div class="field" id="filter-slot-marketingPrograms"></div>
-            <div class="field" id="filter-slot-creatorNames"></div>
-          </div>
+      <!-- Quick Filters and More Filters Panel (Catalog only) -->
+      <div class="instant-filters" style="display:none;">
+        <span class="instant-filter-label">Quick Filters:</span>
+        <div class="instant-pill" onclick="toggleQuickFilter('Red Hat Enterprise Linux')">
+          RHEL
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('Red Hat OpenShift')">
+          OpenShift
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('Ansible Automation Platform')">
+          Ansible
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('AI')">
+          AI
+        </div>
+        <div class="instant-pill" onclick="toggleQuickFilter('Virtualization')">
+          Virtualization
         </div>
       </div>
+
+      <div class="moreFiltersPanel collapsed" id="moreFiltersPanel" style="display:none;">
+        <div class="filterRow">
+          <div class="field" id="filter-slot-products"></div>
+          <div class="field" id="filter-slot-tdps"></div>
+          <div class="field" id="filter-slot-salesTactics"></div>
+          <div class="field" id="filter-slot-marketingPrograms"></div>
+          <div class="field" id="filter-slot-creatorNames"></div>
+        </div>
       </div>
 
       <div class="discover-strip">

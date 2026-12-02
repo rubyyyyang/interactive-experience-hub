@@ -1377,8 +1377,8 @@
       }
 
       .carouselBtn {
-        width: 32px;
-        height: 32px;
+        width: 36px;
+        height: 36px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1414,7 +1414,7 @@
         scroll-snap-type: x proximity;
         scroll-behavior: smooth;
         scrollbar-width: thin;
-        scrollbar-color: rgba(0,0,0,0.15) transparent;
+        scrollbar-color: rgba(0,0,0,0.08) transparent;
         padding-bottom: 8px;
       }
 
@@ -1425,11 +1425,11 @@
       }
 
       .discoverSectionCards::-webkit-scrollbar {
-        height: 4px;
+        height: 3px;
       }
 
       .discoverSectionCards::-webkit-scrollbar-thumb {
-        background: rgba(0,0,0,0.15);
+        background: rgba(0,0,0,0.08);
         border-radius: 2px;
       }
 
@@ -1456,8 +1456,17 @@
         padding: 10px 12px;
       }
 
+      .discoverSectionCard .cardProductName {
+        margin-bottom: 4px;
+      }
+
+      .discoverSectionCard .desc {
+        margin-top: 0;
+      }
+
       /* Hide Featured badge within Featured section */
-      .discoverSection:first-child .pill.pillFeatured {
+      /* Hide Featured badge within Featured section */
+      .discoverSection[data-tag="featured"] .pill.pillFeatured {
         display: none;
       }
 

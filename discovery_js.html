@@ -242,8 +242,16 @@
         var publishStatesVals = filterState.publishStates || [];
         if (publishStatesVals.length) state.publishStates = publishStatesVals.join(',');
         if (CURRENT_PAGE > 1) state.page = String(CURRENT_PAGE);
-        // Include view state - Catalog is explicit, Discover is default
-        if (CURRENT_VIEW === 'catalog') state.view = 'catalog';
+
+        // Include view state
+        // Catalog is always explicit
+        // Discover is explicit when search/filter state is present (to disambiguate from legacy Catalog filtered URLs)
+        // Discover with no state is implicit (default)
+        if (CURRENT_VIEW === 'catalog') {
+          state.view = 'catalog';
+        } else if (CURRENT_VIEW === 'discover' && (state.q || state.publishStates || Object.keys(state).some(k => k !== 'view'))) {
+          state.view = 'discover';
+        }
         return state;
       }
 
@@ -2349,42 +2357,39 @@ async function copyText(text){
           }
         });
 
-        // Update search button visibility
+        // Update button visibility in shared search area
         const discoverSearchBtn = getCachedElement('discoverSearchBtn');
         const catalogApplyBtn = getCachedElement('catalogApplyBtn');
         const catalogResetBtn = getCachedElement('catalogResetBtn');
+        const moreFiltersBtn = getCachedElement('moreFiltersBtn');
 
         if (view === 'discover') {
           if (discoverSearchBtn) discoverSearchBtn.style.display = '';
+          if (moreFiltersBtn) moreFiltersBtn.style.display = 'none';
           if (catalogApplyBtn) catalogApplyBtn.style.display = 'none';
           if (catalogResetBtn) catalogResetBtn.style.display = 'none';
         } else {
           if (discoverSearchBtn) discoverSearchBtn.style.display = 'none';
+          if (moreFiltersBtn) moreFiltersBtn.style.display = '';
           if (catalogApplyBtn) catalogApplyBtn.style.display = '';
           if (catalogResetBtn) catalogResetBtn.style.display = '';
         }
 
         const discoverView = getCachedElement('discoverView');
         const catalogView = getCachedElement('resultsWrap');
-        const toolbarWrap = document.querySelector('.toolbarWrap');
-        const toolbar = document.querySelector('.toolbar');
         const moreFiltersPanel = document.querySelector('.moreFiltersPanel');
         const instantFilters = document.querySelector('.instant-filters');
-        const moreFiltersBtn = getCachedElement('moreFiltersBtn');
         const discoverStrip = document.querySelector('.discover-strip');
         const appliedFiltersBar = getCachedElement('appliedFiltersBar');
         const summaryBar = document.querySelector('.summaryBar');
         const pager = getCachedElement('pager');
 
         if (view === 'discover') {
-          // Show Discover view, keep search row visible, hide other catalog elements
+          // Show Discover view, hide Catalog elements
           if (discoverView) discoverView.style.display = 'block';
           if (catalogView) catalogView.style.display = 'none';
-          if (toolbarWrap) toolbarWrap.style.display = 'block'; // Keep toolbar wrap
-          if (toolbar) toolbar.style.display = 'block'; // Keep toolbar for search
-          if (moreFiltersBtn) moreFiltersBtn.style.display = 'none'; // Hide more filters button
-          if (moreFiltersPanel) moreFiltersPanel.style.display = 'none'; // Hide filter panel
-          if (instantFilters) instantFilters.style.display = 'none'; // Hide quick filters
+          if (moreFiltersPanel) moreFiltersPanel.style.display = 'none';
+          if (instantFilters) instantFilters.style.display = 'none';
           if (discoverStrip) discoverStrip.style.display = 'none';
           if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
           if (summaryBar) summaryBar.style.display = 'none';
@@ -2393,18 +2398,22 @@ async function copyText(text){
           // Render Discover sections
           renderDiscoverView();
         } else {
-          // Show catalog view, restore all elements
+          // Show catalog view, restore Catalog elements
           if (discoverView) discoverView.style.display = 'none';
           if (catalogView) catalogView.style.display = 'block';
-          if (toolbarWrap) toolbarWrap.style.display = 'block';
-          if (toolbar) toolbar.style.display = 'block';
-          if (moreFiltersBtn) moreFiltersBtn.style.display = '';  // Restore
-          if (moreFiltersPanel) moreFiltersPanel.style.display = '';  // Restore panel state
-          if (instantFilters) instantFilters.style.display = '';  // Restore
+          if (instantFilters) instantFilters.style.display = '';
           if (discoverStrip) discoverStrip.style.display = 'block';
 
+          // Restore More Filters panel state if it was expanded
+          if (moreFiltersPanel) {
+            const wasExpanded = !moreFiltersPanel.classList.contains('collapsed');
+            moreFiltersPanel.style.display = '';
+            if (wasExpanded) {
+              moreFiltersPanel.style.display = 'block';
+            }
+          }
+
           // Restore summary and pager visibility based on results
-          // Applied filters bar is managed by renderAppliedFilters()
           if (summaryBar) summaryBar.style.display = 'block';
           renderAppliedFilters();
 
@@ -2412,6 +2421,11 @@ async function copyText(text){
           const totalPages = TOTAL_PAGES || 0;
           if (pager && totalPages > 1) {
             pager.style.display = 'flex';
+          }
+
+          // Load catalog results if not already loaded
+          if (!CURRENT_RESULTS || CURRENT_RESULTS.length === 0) {
+            reloadResults(1);
           }
         }
 
@@ -2472,8 +2486,9 @@ async function copyText(text){
           if (records.length === 0) return; // Skip empty sections
 
           const sectionId = 'section-' + tag;
+          const lowerTag = tag.toLowerCase();
           html += `
-            <div class="discoverSection">
+            <div class="discoverSection" data-tag="${escapeAttr(lowerTag)}">
               <div class="discoverSectionHeader">
                 <h2 class="discoverSectionTitle">${escapeHtml(displayLabel)}</h2>
                 <span class="discoverSectionCount">${totalCount} ${totalCount === 1 ? 'experience' : 'experiences'}</span>
@@ -2535,14 +2550,19 @@ async function copyText(text){
             prevBtn.disabled = isAtStart;
             nextBtn.disabled = isAtEnd;
 
-            // Hide nav if all cards fit
+            // Hide/show nav based on whether all cards fit
             const allFit = cardsContainer.scrollWidth <= cardsContainer.clientWidth;
             const nav = prevBtn.parentElement;
-            if (nav && allFit) nav.style.display = 'none';
+            if (nav) {
+              nav.style.display = allFit ? 'none' : 'flex';
+            }
           };
 
           cardsContainer.addEventListener('scroll', updateButtons);
           updateButtons(); // Initial state
+
+          // Update on window resize to handle viewport changes
+          window.addEventListener('resize', updateButtons);
         });
       }
 

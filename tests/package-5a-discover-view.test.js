@@ -154,14 +154,14 @@ test('publishStates filter uses case-insensitive lookup', () => {
 });
 
 // Cache schema version tests
-test('Cache schema version incremented to 5', () => {
+test('Cache schema version incremented to 6', () => {
   const versionMatch = discoveryWebAppContent.match(/const DISCOVERY_CACHE_SCHEMA_VERSION = (\d+)/);
   assert(versionMatch, 'DISCOVERY_CACHE_SCHEMA_VERSION constant should exist');
   const version = parseInt(versionMatch[1], 10);
-  assert(version === 5, `Cache schema version should be 5, got ${version}`);
+  assert(version === 6, `Cache schema version should be 6 (UX refinement removed 8-record limit), got ${version}`);
 });
 
-test('Cache version comment documents publishStateTags and lowercase keys', () => {
+test('Cache version comment documents version history', () => {
   assertContains(
     discoveryWebAppContent,
     'Version 4',
@@ -174,8 +174,13 @@ test('Cache version comment documents publishStateTags and lowercase keys', () =
   );
   assertContains(
     discoveryWebAppContent,
-    'lowercase keys',
-    'Version 5 comment should mention lowercase keys'
+    'Version 6',
+    'Version 6 comment should exist'
+  );
+  assertContains(
+    discoveryWebAppContent,
+    '8-record limit',
+    'Version 6 comment should mention 8-record limit removal'
   );
 });
 
@@ -531,10 +536,11 @@ test('applySearchNow switches to catalog from Discover', () => {
 test('buildFilterStateObject_() includes view state', () => {
   const buildFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function buildFilterStateObject_()'),
-    discoveryJsContent.indexOf('function buildFilterStateObject_()') + 800
+    discoveryJsContent.indexOf('function buildFilterStateObject_()') + 1200
   );
   assertContains(buildFunc, "CURRENT_VIEW === 'catalog'", 'Should check current view (catalog explicit)');
-  assertContains(buildFunc, "state.view = 'catalog'", 'Should set view in state when catalog (discover is default)');
+  assertContains(buildFunc, "state.view = 'catalog'", 'Should set view in state when catalog');
+  assertContains(buildFunc, "CURRENT_VIEW === 'discover'", 'Should check for discover with filters');
 });
 
 test('applyStateParams_() restores view state', () => {

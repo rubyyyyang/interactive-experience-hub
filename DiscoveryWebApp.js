@@ -23,7 +23,8 @@
 // to intentionally invalidate existing cache entries.
 // Version 4: Added publishStateTags array to record model for Discover view section support
 // Version 5: Changed publishStateTags facet map to use lowercase keys for case-insensitive grouping
-const DISCOVERY_CACHE_SCHEMA_VERSION = 5;
+// Version 6: UX refinement - removed 8-record limit per section, all records now returned in Discover sections
+const DISCOVERY_CACHE_SCHEMA_VERSION = 6;
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
