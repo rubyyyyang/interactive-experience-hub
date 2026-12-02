@@ -271,12 +271,13 @@ function getDiscoverSections() {
       // Use override if exists, otherwise first-seen capitalization
       const finalLabel = displayLabelOverrides[facetKey] || displayLabel || facetKey;
 
-      // Sort Latest section by latestStart descending (newest first)
+      // Sort Latest section by sortTs descending (newest first)
+      // sortTs is STATUS_PUBLISHED_TS || STATUS_RECEIVED_TS - reliable publication timestamp
       if (facetKey === 'latest') {
         records.sort((a, b) => {
-          const aDate = a.latestStart ? new Date(a.latestStart).getTime() : 0;
-          const bDate = b.latestStart ? new Date(b.latestStart).getTime() : 0;
-          return bDate - aDate; // Descending: newest first
+          const aTs = a.sortTs || '';
+          const bTs = b.sortTs || '';
+          return bTs.localeCompare(aTs); // Descending: newest first (ISO 8601 string comparison)
         });
       }
 

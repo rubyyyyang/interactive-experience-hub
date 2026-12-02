@@ -156,15 +156,21 @@
 </header>
 
     <div class="wrap">
-<!-- Page Subtitle -->
-<div class="pageSubtitle">
-  <p class="brand-subtitle">Demo it! Find your Interactive Experiences; from the video demos, to the Interactive Demos. From Livestreams to your Interactive Labs.</p>
-  <div class="brand-sub-subtitle">For public facing material, access: <a href="https://interact.redhat.com" target="_blank" rel="noopener">interact.redhat.com &rarr;</a></div>
+<!-- Page Heading -->
+<h1 class="pageHeading">Explore interactive experiences</h1>
+
+<!-- Page Introduction -->
+<div class="pageIntro">
+  <p class="introText">Demo it! Find your Interactive Experiences; from the video demos, to the Interactive Demos. From Livestreams to your Interactive Labs.</p>
+  <div class="introLink">For public facing material, access: <a href="https://interact.redhat.com" target="_blank" rel="noopener">interact.redhat.com &rarr;</a></div>
 </div>
 
 <!-- Shared Search & Filter Module -->
 <div class="sharedSearchWrap">
   <div class="search-container">
+    <svg class="searchIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+      <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+    </svg>
     <input id="globalSearch" placeholder="Search all experiences..."
            oninput="handleSearchInput()"
            onkeydown="handleSearchKeydown(event)"
@@ -181,8 +187,8 @@
       <path d="M2 3l3 3 3-3"/>
     </svg>
   </button>
-  <button class="btn primary" id="applyBtn" onclick="applySearchNow()">Apply</button>
-  <button class="btn" id="resetBtn" onclick="resetFilters()">Reset</button>
+  <button class="btn primary" id="applyBtn" onclick="applySearchNow()">Search catalog</button>
+  <button class="btn" id="resetBtn" onclick="resetFilters()" style="display:none;">Reset</button>
 </div>
 
 <!-- Quick Filters -->
@@ -219,14 +225,25 @@
 <!-- View Switcher (compact segmented control) -->
 <div class="viewSwitcher">
   <button class="viewSegment active" data-view="discover" onclick="switchView('discover')" aria-label="Switch to Discover view">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" class="viewIcon">
+      <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-13v5.293l3.146 3.147a.5.5 0 0 1-.708.708L7.5 8.707V3a.5.5 0 0 1 1 0z"/>
+    </svg>
     Discover
   </button>
   <button class="viewSegment" data-view="catalog" onclick="switchView('catalog')" aria-label="Switch to Browse Catalog view">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" class="viewIcon">
+      <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zm-8 8A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm8 0A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5v-3z"/>
+    </svg>
     Browse Catalog
   </button>
 </div>
 
-      <div class="discover-strip">
+<!-- Discover Context -->
+<div class="discoverContext" style="display:none;">
+  <p>Explore curated collections of interactive experiences.</p>
+</div>
+
+      <div class="discover-strip" style="display:none;">
         <div class="discover-heading">Browse by Experience</div>
         <div class="discover-row">
               <a class="discover-card" href="#" onclick="event.preventDefault(); browseByExperience('all')">
@@ -281,7 +298,7 @@
           </div>
 
       <!-- Discover View (sections) -->
-      <div class="discoverView" id="discoverView" style="display:none;">
+      <div class="discoverView" id="discoverView">
         <div class="discoverSections" id="discoverSections">
           <!-- Sections will be rendered here -->
         </div>
@@ -299,7 +316,7 @@
 
       <div class="resultsMeta" id="tdpStrip" style="display:none;"></div>
 
-      <div class="resultsWrap" id="resultsWrap">
+      <div class="resultsWrap" id="resultsWrap" style="display:none;">
       <div class="listLoadingBar" aria-hidden="true"></div>
       <div class="grid" id="results"></div>
     </div>

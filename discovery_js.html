@@ -565,7 +565,7 @@
         const btn = getCachedElement("applyBtn");
         if (!btn) return;
         btn.disabled = false;
-        btn.innerText = isLoading ? "Searching..." : "Apply";
+        btn.innerText = isLoading ? "Searching..." : "Search catalog";
         btn.setAttribute("aria-busy", isLoading ? "true" : "false");
       }
 
@@ -585,10 +585,11 @@
       function markFiltersPending_() {
         FILTERS_HAVE_PENDING_CHANGES = true;
         const applyBtn = getCachedElement('applyBtn');
-        if (applyBtn && applyBtn.textContent === 'Apply') {
-          applyBtn.textContent = 'Apply*';
+        if (applyBtn && applyBtn.textContent === 'Search catalog') {
+          applyBtn.textContent = 'Search catalog*';
           applyBtn.title = 'Apply pending filter and search changes';
         }
+        updateResetButtonVisibility();
       }
 
       // Search from Discover view - clears unrelated hidden filters and searches full catalog
@@ -603,7 +604,7 @@
         FILTERS_HAVE_PENDING_CHANGES = false;
         const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
-          applyBtn.textContent = 'Apply';
+          applyBtn.textContent = 'Search catalog';
           applyBtn.title = '';
         }
         reloadResults(1);
@@ -2034,18 +2035,47 @@ async function copyText(text){
         FILTERS_HAVE_PENDING_CHANGES = false;
         const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
-          applyBtn.textContent = 'Apply';
+          applyBtn.textContent = 'Search catalog';
           applyBtn.title = '';
         }
+        updateResetButtonVisibility();
         // Only reload if in Catalog view
         if (CURRENT_VIEW === 'catalog') {
           reloadResults(1);
+          // Preserve Catalog view in URL after reset
+          try {
+            if (typeof google !== 'undefined' && google.script && google.script.history) {
+              google.script.history.replace({view: 'catalog'}, {}, 'view=catalog');
+            }
+          } catch(e) {}
+        } else {
+          // Preserve Discover view in URL
+          try {
+            if (typeof google !== 'undefined' && google.script && google.script.history) {
+              google.script.history.replace({}, {}, '');
+            }
+          } catch(e) {}
         }
-        try {
-          if (typeof google !== 'undefined' && google.script && google.script.history) {
-            google.script.history.replace({}, {}, '');
-          }
-        } catch(e) {}
+      }
+
+      function updateResetButtonVisibility() {
+        const resetBtn = getCachedElement('resetBtn');
+        if (!resetBtn) return;
+
+        const q = document.getElementById("globalSearch").value.trim();
+        let hasFilters = !!q;
+        if (!hasFilters) {
+          FILTER_DEFS.forEach(def => {
+            if (filterState[def.key] && filterState[def.key].length > 0) {
+              hasFilters = true;
+            }
+          });
+        }
+        if (!hasFilters && filterState.publishStates && filterState.publishStates.length > 0) {
+          hasFilters = true;
+        }
+
+        resetBtn.style.display = hasFilters ? '' : 'none';
       }
 
       // Instant filter functionality
@@ -2344,8 +2374,8 @@ async function copyText(text){
       var SUPPRESS_HISTORY_PUSH = false;
 
       function switchView(view, suppressHistory) {
-        if (CURRENT_VIEW === view) return;
-
+        // Don't skip initialization - allow view sync even when CURRENT_VIEW already matches
+        const wasAlreadySet = (CURRENT_VIEW === view);
         CURRENT_VIEW = view;
         // Track if we set the flag (vs. outer context already set it)
         const flagSetByUs = suppressHistory && !SUPPRESS_HISTORY_PUSH;
@@ -2363,6 +2393,7 @@ async function copyText(text){
         const discoverView = getCachedElement('discoverView');
         const catalogView = getCachedElement('resultsWrap');
         const discoverStrip = document.querySelector('.discover-strip');
+        const discoverContext = document.querySelector('.discoverContext');
         const appliedFiltersBar = getCachedElement('appliedFiltersBar');
         const summaryBar = document.querySelector('.summaryBar');
         const pager = getCachedElement('pager');
@@ -2372,17 +2403,21 @@ async function copyText(text){
           if (discoverView) discoverView.style.display = 'block';
           if (catalogView) catalogView.style.display = 'none';
           if (discoverStrip) discoverStrip.style.display = 'none';
+          if (discoverContext) discoverContext.style.display = 'block';
           if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
           if (summaryBar) summaryBar.style.display = 'none';
           if (pager) pager.style.display = 'none';
 
-          // Render Discover sections
-          renderDiscoverView();
+          // Render Discover sections (only if not already set - avoid duplicate renders)
+          if (!wasAlreadySet) {
+            renderDiscoverView();
+          }
         } else {
           // Show Catalog view, restore Catalog-specific elements
           if (discoverView) discoverView.style.display = 'none';
           if (catalogView) catalogView.style.display = 'block';
           if (discoverStrip) discoverStrip.style.display = 'block';
+          if (discoverContext) discoverContext.style.display = 'none';
 
           // Restore summary and pager visibility based on results
           if (summaryBar) summaryBar.style.display = 'block';
@@ -2401,7 +2436,7 @@ async function copyText(text){
         }
 
         // Update URL to include view state (unless suppressed during history restoration)
-        if (!SUPPRESS_HISTORY_PUSH) {
+        if (!SUPPRESS_HISTORY_PUSH && !wasAlreadySet) {
           pushFilterStateToHash_(true);
         }
         // Only reset flag if we set it (preserve outer applyStateParams_() suppression)
@@ -2409,7 +2444,9 @@ async function copyText(text){
           SUPPRESS_HISTORY_PUSH = false;
         }
 
-        trackEvent('view_switch', { view });
+        if (!wasAlreadySet) {
+          trackEvent('view_switch', { view });
+        }
       }
 
       function renderDiscoverView() {
