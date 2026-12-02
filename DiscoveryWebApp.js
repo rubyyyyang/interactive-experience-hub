@@ -275,9 +275,10 @@ function getDiscoverSections() {
       // sortTs is STATUS_PUBLISHED_TS || STATUS_RECEIVED_TS - reliable publication timestamp
       if (facetKey === 'latest') {
         records.sort((a, b) => {
-          const aTs = a.sortTs || '';
-          const bTs = b.sortTs || '';
-          return bTs.localeCompare(aTs); // Descending: newest first (ISO 8601 string comparison)
+          // Parse as Date for numeric comparison
+          const aDate = a.sortTs ? new Date(a.sortTs).getTime() : 0;
+          const bDate = b.sortTs ? new Date(b.sortTs).getTime() : 0;
+          return bDate - aDate; // Descending: newest first
         });
       }
 

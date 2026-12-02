@@ -428,13 +428,13 @@ test('renderDiscoverView function defined', () => {
   );
 });
 
-test('renderDiscoverView fetches from getDiscoverSections', () => {
+test('renderDiscoverView uses requestDiscoverSectionsInBackground_', () => {
   const renderFunc = discoveryJsContent.substring(
     discoveryJsContent.indexOf('function renderDiscoverView()'),
-    discoveryJsContent.indexOf('function renderDiscoverView()') + 1200
+    discoveryJsContent.indexOf('function renderDiscoverView()') + 1500
   );
-  assertContains(renderFunc, 'google.script.run', 'Should use google.script.run');
-  assertContains(renderFunc, 'getDiscoverSections', 'Should call getDiscoverSections endpoint');
+  assertContains(renderFunc, 'requestDiscoverSectionsInBackground_', 'Should use requestDiscoverSectionsInBackground_ for fetching');
+  assertContains(renderFunc, 'getCachedDiscoverSections_', 'Should check client cache');
 });
 
 test('renderDiscoverView checks expiration', () => {

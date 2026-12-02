@@ -1613,13 +1613,6 @@ async function copyText(text){
 
         // Initialize account display after user email is loaded
         initializeAccountDisplay();
-
-        // Trigger prefetch after Bootstrap data is ready
-        setTimeout(() => {
-          if (!FILTERS_HAVE_PENDING_CHANGES) {
-            prefetchExperienceTypes_();
-          }
-        }, 1500);
       }
 
       async function loadData() {
@@ -1754,17 +1747,175 @@ async function copyText(text){
         return cached.concat(fetched.filter(Boolean));
       }
 
+      // Determine initial view from URL hash
+      function determineInitialView_() {
+        try {
+          const hash = window.location.hash || '';
+          if (!hash || hash === '#saved-demos') return 'discover'; // Fresh visit or saved-demos link
+
+          const params = {};
+          hash.substring(1).split('&').forEach(pair => {
+            const kv = pair.split('=');
+            if (kv.length === 2) params[kv[0]] = decodeURIComponent(kv[1]);
+          });
+
+          if (params.view === 'catalog') return 'catalog';
+          if (params.view === 'discover') return 'discover';
+
+          // Check for filter params - if present, default to catalog for legacy URL compatibility
+          if (params.q || params.publishStates || params.page) return 'catalog';
+          for (let i = 0; i < FILTER_DEFS.length; i++) {
+            if (params[FILTER_DEFS[i].key]) return 'catalog';
+          }
+
+          return 'discover'; // Default
+        } catch(e) {
+          return 'discover';
+        }
+      }
+
+      // Render Discover-specific skeleton
+      function renderDiscoverSkeleton_() {
+        const container = getCachedElement('discoverSections');
+        if (!container) return;
+
+        const skeletonSections = 3; // Show 3 placeholder sections
+        let html = '';
+        for (let s = 0; s < skeletonSections; s++) {
+          html += `
+            <div class="discoverSection" style="margin-bottom:32px;">
+              <div class="discoverSectionHeader">
+                <div class="skeletonLine" style="width:150px;height:22px;margin-bottom:8px;"></div>
+                <div class="skeletonLine" style="width:100px;height:14px;"></div>
+              </div>
+              <div class="discoverSectionCards" style="display:flex;gap:12px;margin-top:16px;">
+                ${Array.from({length: 4}, () => `
+                  <div class="discoverSectionCard">
+                    <article class="skeletonCard" aria-hidden="true" style="min-height:230px;">
+                      <div class="skeletonLine title"></div>
+                      <div class="skeletonBadges">
+                        <div class="skeletonBadge"></div>
+                        <div class="skeletonBadge" style="width:64px"></div>
+                      </div>
+                      <div class="skeletonMetaRow">
+                        <div class="skeletonMeta"></div>
+                      </div>
+                      <div class="skeletonLine descLong"></div>
+                      <div class="skeletonLine descMed"></div>
+                      <div class="skeletonLinkBlock">
+                        <div class="skeletonLine descMed"></div>
+                        <div class="skeletonButton"></div>
+                      </div>
+                    </article>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+        container.innerHTML = html;
+      }
+
+      // Bounded client caching for Discover sections
+      const DISCOVER_CACHE_KEY = 'discover-sections-v1';
+
+      function getCachedDiscoverSections_() {
+        try {
+          const cached = localStorage.getItem(DISCOVER_CACHE_KEY);
+          if (!cached) return null;
+
+          const parsed = JSON.parse(cached);
+          // Check expiration using original server-provided expiresAt
+          if (!parsed.expiresAt || typeof parsed.expiresAt !== 'number' || Date.now() > parsed.expiresAt) {
+            localStorage.removeItem(DISCOVER_CACHE_KEY);
+            return null;
+          }
+
+          return parsed;
+        } catch(e) {
+          console.warn('Failed to load cached Discover sections:', e);
+          return null;
+        }
+      }
+
+      function putCachedDiscoverSections_(data) {
+        try {
+          if (!data || !data.expiresAt) return;
+          localStorage.setItem(DISCOVER_CACHE_KEY, JSON.stringify(data));
+        } catch(e) {
+          console.warn('Failed to cache Discover sections:', e);
+        }
+      }
+
+      // Track in-flight Discover request to prevent duplicates
+      let DISCOVER_REQUEST_IN_FLIGHT = null;
+
+      function requestDiscoverSectionsInBackground_() {
+        // Don't request if already in flight
+        if (DISCOVER_REQUEST_IN_FLIGHT) {
+          console.log('⏭️ Discover sections request already in flight, skipping');
+          return DISCOVER_REQUEST_IN_FLIGHT;
+        }
+
+        DISCOVER_REQUEST_IN_FLIGHT = new Promise((resolve) => {
+          google.script.run
+            .withSuccessHandler(response => {
+              DISCOVER_INDEX = response;
+              putCachedDiscoverSections_(response);
+              renderDiscoverSections_(response.sections);
+              DISCOVER_REQUEST_IN_FLIGHT = null;
+              resolve(response);
+            })
+            .withFailureHandler(error => {
+              console.error('Failed to load Discover sections:', error);
+              DISCOVER_REQUEST_IN_FLIGHT = null;
+              resolve(null);
+            })
+            .getDiscoverSections();
+        });
+
+        return DISCOVER_REQUEST_IN_FLIGHT;
+      }
+
 
 // Initialize application
       async function init(){
         initTheme();
         console.log('🚀 init() started');
+        const initStart = Date.now();
 
         const hasCachedBootstrap = !!getCachedBootstrap_();
-        if (!hasCachedBootstrap) renderSkeletonCards(8);
 
-        const loaded = await loadData();
-        console.log('📊 loadData result:', loaded);
+        // Determine initial view before loading data
+        const initialView = determineInitialView_();
+        console.log('📍 Initial view:', initialView);
+
+        // Render appropriate skeleton for initial view
+        if (!hasCachedBootstrap) {
+          if (initialView === 'discover') {
+            renderDiscoverSkeleton_();
+          } else {
+            renderSkeletonCards(8);
+          }
+        }
+
+        // Start loading data - don't await yet, let it load in parallel
+        const dataPromise = loadData();
+
+        // If initial view is Discover and we have cached sections, render immediately
+        const cachedDiscoverSections = getCachedDiscoverSections_();
+        if (initialView === 'discover' && cachedDiscoverSections) {
+          console.log('⚡ Using cached Discover sections');
+          DISCOVER_INDEX = cachedDiscoverSections;
+          renderDiscoverSections_(cachedDiscoverSections.sections);
+          // Refresh in background
+          requestDiscoverSectionsInBackground_();
+        }
+
+        // Now await bootstrap data
+        const loaded = await dataPromise;
+        const initDataLoaded = Date.now();
+        console.log('📊 loadData result:', loaded, `(${initDataLoaded - initStart}ms)`);
         if (!loaded) {
           console.error('❌ loadData failed, stopping init');
           return;
@@ -1783,6 +1934,9 @@ async function copyText(text){
         }
 
         restoreFilterStateFromLocation_();
+        const initRestored = Date.now();
+        console.log(`⏱️ Init complete: ${initRestored - initStart}ms (data: ${initDataLoaded - initStart}ms, restore: ${initRestored - initDataLoaded}ms)`);
+
         try {
           if (typeof google !== 'undefined' && google.script && google.script.history) {
             google.script.history.setChangeHandler(function(e) {
@@ -1800,8 +1954,15 @@ async function copyText(text){
         document.addEventListener("click", (e) => {
           if (!e.target.closest(".picker")) closeAllPickers();
         });
-        
+
         trackEvent('page_view', {});
+
+        // Defer nonessential prefetch until primary content is visible
+        setTimeout(() => {
+          if (!FILTERS_HAVE_PENDING_CHANGES) {
+            prefetchExperienceTypes_();
+          }
+        }, 2500); // Increased from 1500ms to ensure primary content loads first
 
         // Log performance optimizations status
         console.log("🚀 Event Arcade Finder - Google Apps Script Compatible Optimizations Active!");
@@ -2459,20 +2620,21 @@ async function copyText(text){
           return;
         }
 
-        // Show loading state
-        container.innerHTML = '<div style="padding:40px 0;text-align:center;color:var(--muted);">Loading sections...</div>';
+        // Check client cache
+        const cachedSections = getCachedDiscoverSections_();
+        if (cachedSections) {
+          DISCOVER_INDEX = cachedSections;
+          renderDiscoverSections_(cachedSections.sections);
+          // Refresh in background
+          requestDiscoverSectionsInBackground_();
+          return;
+        }
 
-        // Fetch Discover sections from backend
-        google.script.run
-          .withSuccessHandler(function(response) {
-            DISCOVER_INDEX = response;
-            renderDiscoverSections_(response.sections);
-          })
-          .withFailureHandler(function(error) {
-            container.innerHTML = '<p style="color:var(--muted);padding:40px 0;text-align:center;">Failed to load sections. Please try again.</p>';
-            console.error('Failed to load Discover sections:', error);
-          })
-          .getDiscoverSections();
+        // Show skeleton while loading
+        renderDiscoverSkeleton_();
+
+        // Request sections (deduplicates in-flight requests)
+        requestDiscoverSectionsInBackground_();
       }
 
       function renderDiscoverSections_(sections) {
