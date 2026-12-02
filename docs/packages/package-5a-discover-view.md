@@ -1,11 +1,12 @@
 # Package 5A: Discover View with Section-Based Browsing
 
-**Status**: 🔄 Awaiting Human UI Acceptance (DEV deployed: f4d4aef)  
+**Status**: 🔄 Ready for PR Review (DEV deployed: 9d21619)  
 **Branch**: feature/package-5a-discover  
 **PR**: Pending creation  
 **Merged**: ❌ No  
-**DEV Verified**: 🔄 Awaiting acceptance  
-**Production**: No
+**DEV Verified**: 🔄 Awaiting final human acceptance  
+**Production**: No  
+**Tests**: ✅ 191 automated tests passing
 
 ---
 
@@ -297,6 +298,30 @@ Explicitly deferred to future work:
 **Test Results**: All 54 Package 5A tests pass, npm test clean
 
 **Evidence**: Commit f4d4aef "Package 5A: Restore Catalog-only search/filter toolbar and fix loading performance"
+
+### Final Polish (Commits 9c0c62b, ad550f1, f3767fa, 9d21619)
+
+**Visual Polish (9c0c62b)**:
+1. Toolbar container restoration - Added toolbarWrap + toolbar structure with white background, border, 20px rounded corners, padding, shadow
+2. Search icon overlap fix - Fixed padding-left: 38px preserved (removed conflicting .sharedSearchWrap input rule)
+3. Compass icon - Replaced clock icon with proper compass SVG for Discover view
+4. Page intro simplification - "Discover demos, videos, and hands-on experiences."
+5. Focus indicators preserved - outline: 2px solid accent with 2px offset
+
+**Link Update (ad550f1)**:
+- AI Assistant link updated to notebook.google.com/preview
+
+**Applied Filter Fix (f3767fa)**:
+1. removeAppliedFilter() immediate application - Chip removal now reloads results immediately (consistent with Quick Filters)
+2. Clears FILTERS_HAVE_PENDING_CHANGES and resets Apply button
+3. Calls reloadResults(1) immediately
+4. Added 10 behavioral tests for chip removal
+
+**URL Cleanup (9d21619)**:
+- Removed redundant pushFilterStateToHash_(true) call (reloadResults already manages URL)
+- Updated test assertion to verify URL delegation
+
+**Evidence**: Commits 9c0c62b, ad550f1, f3767fa, 9d21619
 
 ---
 

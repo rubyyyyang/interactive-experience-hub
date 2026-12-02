@@ -1,7 +1,7 @@
 # Interactive Experience Hub: Development Roadmap
 
-**Last Updated**: 2026-12-01  
-**Status**: Package 5A in development, Packages 1-4 and 2B merged to main
+**Last Updated**: 2026-12-02  
+**Status**: Package 5A ready for PR review, Packages 1-4 merged to main
 
 ---
 
@@ -11,12 +11,12 @@
 |---------|--------|--------|-----|--------|--------------|------------|----------|
 | Package 1: Content Type Foundation | ✅ Merged | main | N/A (direct commit) | ✅ 2026-11-13 (ccec7b6) | Unknown | Unknown | PACKAGE-1-SUMMARY.md, DEV-VERIFICATION-CHECKLIST.md (incomplete) |
 | Package 2A: Global Header (Hub) | ✅ Merged | main | #8 | ✅ 2026-11-19 | ✅ 2026-11-20 | Unknown | PR #8 body confirms DEV verification |
-| Package 2B: Global Header (Intake/Status Tracker) | Status Unknown | N/A | N/A | Unknown | Unknown | Unknown | Approved Nov 17, 2026 - **Requires Intake repository evidence** |
-| Hub Beta Feedback (PR #13) | ✅ Merged | main | #13 | ✅ 2026-11-30 | Unknown | Unknown | Content Type Toggle, Filter Discoverability - Separate from Package 2B |
+| Package 2B: Global Header (Intake/Status Tracker) | ✅ Merged (Intake repo) | N/A | Intake #11 | ✅ 2026-11-20 | ✅ 2026-11-20 | Unknown | Intake PR #11 merged, DEV browser acceptance Nov 20 |
+| Hub Beta Feedback (PR #13) | ✅ Merged | main | #13 | ✅ 2026-11-30 | Unknown | Unknown | Content Type Toggle, Filter Discoverability |
 | Package 3A: Filter UI & Browse | ✅ Merged | main | #11 | ✅ 2026-11-24 | Unknown | Unknown | VERIFICATION_REPORT.md, DEPLOY_TO_DEV.md (incomplete) |
 | Package 3B: Compact Cards & Drawer | ✅ Merged | main | #12 | ✅ 2026-11-30 | ⚠️ Blocked | Unknown | PR #12 body warns "Do NOT deploy until manual verification complete" |
 | Package 4: Performance Caching | ✅ Merged | main | #14 | ✅ 2026-12-01 | ✅ Complete | Unknown | PR #14 body documents complete DEV verification |
-| Package 5A: Discover View | 🔄 Ready for DEV | feature/package-5a-discover | Pending | ❌ No | ⏸️ Pending | No | 57 automated tests passing, all fixes complete (1402ad6) |
+| Package 5A: Discover View, Catalog UX, Loading | 🔄 PR Review | feature/package-5a-discover | Pending | ❌ No | 🔄 In Progress | No | 191 automated tests passing, DEV deployed (9d21619) |
 
 ---
 
