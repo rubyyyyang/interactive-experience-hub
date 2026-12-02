@@ -1,6 +1,6 @@
 # Package 5A: Discover View with Section-Based Browsing
 
-**Status**: 🔄 Awaiting Human UI Acceptance (DEV deployed)  
+**Status**: 🔄 Awaiting Human UI Acceptance (DEV deployed: f4d4aef)  
 **Branch**: feature/package-5a-discover  
 **PR**: Pending creation  
 **Merged**: ❌ No  
@@ -17,18 +17,22 @@ Add a new **Discover view** to the Interactive Experience Hub that organizes dem
 
 ## Frozen Scope
 
-### UX Refinement (2026-12-02)
+### Final Approved Design (2026-12-02 - Commit f4d4aef)
 
-Based on human review of DEV interface (commit 85c5437), the following product decisions supersede conflicting core requirements below:
+**Catalog-only search and filters** using Package 4 commit f67c78b as reference:
 
-1. **Shared Search** - Moved above view switcher for consistent presence across both views
-2. **Segmented Control** - Replaced full-width tabs with compact inline control positioned above view content
-3. **Discover as Default** - Fresh visits land on Discover, not Browse Catalog; existing filtered URLs preserve Browse Catalog compatibility
-4. **Carousel Navigation** - Replaced "View all" links with Previous/Next buttons; removed 8-record limit; all section records accessible via horizontal scroll
-5. **Section Hierarchy** - Increased section titles to 22px, added record counts, reduced card height by ~12%
-6. **Featured Badge** - Hidden in Featured section to reduce visual noise
-7. **URL Serialization** - Reversed to catalog=explicit, discover=implicit (default)
-8. **View-Specific Search Actions** - Search button for Discover (switches to Catalog + searches), Apply/Reset for Catalog
+1. **Discover as Default** - Fresh visits land on Discover view (no search/filter UI)
+2. **Segmented Control** - Compact inline control between Discover and Browse Catalog
+3. **Catalog Toolbar** - Search, More Filters, Apply, Reset, Quick Filters visible ONLY in Catalog view
+4. **Toolbar Position** - Below view switcher (not above)
+5. **Manual Apply** - Original behavior: Apply button (not "Search catalog"), Reset always visible
+6. **Carousel Navigation** - Previous/Next buttons; all section records accessible
+7. **State Preservation** - Search/filter state and expanded/collapsed state preserved across view switches
+8. **URL Serialization** - catalog=explicit, discover=implicit (default)
+
+**Supersedes earlier decisions:**
+- ~~Shared Search above view switcher~~ → Catalog-only toolbar below switcher
+- ~~View-Specific Search Actions~~ → Manual Apply behavior in Catalog only
 
 ### Core Requirements (Superseded where noted)
 
@@ -266,6 +270,33 @@ Explicitly deferred to future work:
 3. Behavioral test correction - Removed 3 simulated tests, replaced with 1 focused test executing getFacetRecordIds_() production function; total 2 behavioral tests (parsePublishStateTags_, getFacetRecordIds_)
 
 **Evidence**: Commits 564c9c5, 1402ad6 "fix(package-5a): Frontend section labels and complete history suppression"
+
+### Correction Pass 4 (Commit f4d4aef - Final Approved Design)
+
+**Product Decision**: Restore Catalog-only search and filters (reference: Package 4 commit f67c78b)
+
+**UX Changes**:
+1. Toolbar restructure - Moved search/filter toolbar below view switcher, wrapped in catalogToolbar container
+2. Catalog-only visibility - Entire toolbar hidden in Discover, visible only in Browse Catalog
+3. Button label restoration - "Search catalog" → "Apply", "Apply*" for pending changes
+4. Reset always visible - Removed conditional hide/show logic (always visible in Catalog)
+5. Preserve search icon - Keep search icon added in Package 5A
+
+**Loading Performance Fixes**:
+1. Cold Discover optimization - Request sections immediately without waiting for bootstrap
+2. Initial view synchronization - Set CURRENT_VIEW and DOM visibility before loading
+3. Error recovery - Added renderDiscoverError_() to handle failed section requests
+4. Apps Script compatibility - Verified google.script.url.getLocation() usage
+
+**Files Modified**:
+- discovery.html: Restructured toolbar into catalogToolbar container below view switcher
+- discovery_js.html: Updated switchView(), applySearchNow(), markFiltersPending_(), added renderDiscoverError_(), synchronized initial view DOM
+- discovery_css.html: Added catalogToolbar styling
+- tests/package-5a-discover-view.test.js: Removed obsolete Discover→Catalog switching test
+
+**Test Results**: All 54 Package 5A tests pass, npm test clean
+
+**Evidence**: Commit f4d4aef "Package 5A: Restore Catalog-only search/filter toolbar and fix loading performance"
 
 ---
 
