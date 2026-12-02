@@ -3233,8 +3233,17 @@ function renderDrawerLink(label, url, actionLabel, recordId){
           }
         }
 
-        // Mark as pending - user must click Apply
-        markFiltersPending_();
+        // Clear pending state and immediately apply
+        FILTERS_HAVE_PENDING_CHANGES = false;
+        const applyBtn = getCachedElement('applyBtn');
+        if (applyBtn) {
+          applyBtn.textContent = 'Apply';
+          applyBtn.title = '';
+        }
+
+        // Immediately reload results and update URL
+        reloadResults(1);
+        pushFilterStateToHash_(true);
       }
 
       function renderTdpCounts(tdpCounts){
