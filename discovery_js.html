@@ -565,7 +565,7 @@
         const btn = getCachedElement("applyBtn");
         if (!btn) return;
         btn.disabled = false;
-        btn.innerText = isLoading ? "Searching..." : "Search catalog";
+        btn.innerText = isLoading ? "Searching..." : "Apply";
         btn.setAttribute("aria-busy", isLoading ? "true" : "false");
       }
 
@@ -585,26 +585,21 @@
       function markFiltersPending_() {
         FILTERS_HAVE_PENDING_CHANGES = true;
         const applyBtn = getCachedElement('applyBtn');
-        if (applyBtn && applyBtn.textContent === 'Search catalog') {
-          applyBtn.textContent = 'Search catalog*';
+        if (applyBtn && applyBtn.textContent === 'Apply') {
+          applyBtn.textContent = 'Apply*';
           applyBtn.title = 'Apply pending filter and search changes';
         }
-        updateResetButtonVisibility();
       }
 
       // Search from Discover view - clears unrelated hidden filters and searches full catalog
       function applySearchNow() {
-        // If in Discover view, switch to Catalog first
-        if (CURRENT_VIEW === 'discover') {
-          switchView('catalog');
-        }
-
+        // Manual Apply - only works in Catalog view
         clearTimeout(searchTimeout);
         pendingSearches = [];
         FILTERS_HAVE_PENDING_CHANGES = false;
         const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
-          applyBtn.textContent = 'Search catalog';
+          applyBtn.textContent = 'Apply';
           applyBtn.title = '';
         }
         reloadResults(1);
@@ -1816,6 +1811,21 @@ async function copyText(text){
         container.innerHTML = html;
       }
 
+      function renderDiscoverError_() {
+        const container = getCachedElement('discoverSections');
+        if (!container) return;
+
+        container.innerHTML = `
+          <div style="padding:60px 20px;text-align:center;color:var(--muted);">
+            <svg width="48" height="48" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.5;margin-bottom:16px;">
+              <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>
+            </svg>
+            <p style="font-size:16px;margin-bottom:12px;">Unable to load Discover sections</p>
+            <button class="btn" onclick="location.reload()" style="margin-top:12px;">Reload page</button>
+          </div>
+        `;
+      }
+
       // Bounded client caching for Discover sections
       const DISCOVER_CACHE_KEY = 'discover-sections-v1';
 
@@ -1868,6 +1878,7 @@ async function copyText(text){
             })
             .withFailureHandler(error => {
               console.error('Failed to load Discover sections:', error);
+              renderDiscoverError_();
               DISCOVER_REQUEST_IN_FLIGHT = null;
               resolve(null);
             })
@@ -1890,6 +1901,31 @@ async function copyText(text){
         const initialView = determineInitialView_();
         console.log('📍 Initial view:', initialView);
 
+        // Synchronize DOM visibility for initial view BEFORE any loading
+        CURRENT_VIEW = initialView;
+        const catalogToolbar = getCachedElement('catalogToolbar');
+        const discoverView = getCachedElement('discoverView');
+        const resultsWrap = getCachedElement('resultsWrap');
+
+        if (initialView === 'discover') {
+          if (catalogToolbar) catalogToolbar.style.display = 'none';
+          if (discoverView) discoverView.style.display = 'block';
+          if (resultsWrap) resultsWrap.style.display = 'none';
+        } else {
+          if (catalogToolbar) catalogToolbar.style.display = 'block';
+          if (discoverView) discoverView.style.display = 'none';
+          if (resultsWrap) resultsWrap.style.display = 'block';
+        }
+
+        // Update view switcher segments
+        document.querySelectorAll('.viewSegment').forEach(segment => {
+          if (segment.dataset.view === initialView) {
+            segment.classList.add('active');
+          } else {
+            segment.classList.remove('active');
+          }
+        });
+
         // Render appropriate skeleton for initial view
         if (!hasCachedBootstrap) {
           if (initialView === 'discover') {
@@ -1902,14 +1938,20 @@ async function copyText(text){
         // Start loading data - don't await yet, let it load in parallel
         const dataPromise = loadData();
 
-        // If initial view is Discover and we have cached sections, render immediately
-        const cachedDiscoverSections = getCachedDiscoverSections_();
-        if (initialView === 'discover' && cachedDiscoverSections) {
-          console.log('⚡ Using cached Discover sections');
-          DISCOVER_INDEX = cachedDiscoverSections;
-          renderDiscoverSections_(cachedDiscoverSections.sections);
-          // Refresh in background
-          requestDiscoverSectionsInBackground_();
+        // Handle Discover view data
+        if (initialView === 'discover') {
+          const cachedDiscoverSections = getCachedDiscoverSections_();
+          if (cachedDiscoverSections) {
+            console.log('⚡ Using cached Discover sections');
+            DISCOVER_INDEX = cachedDiscoverSections;
+            renderDiscoverSections_(cachedDiscoverSections.sections);
+            // Refresh in background
+            requestDiscoverSectionsInBackground_();
+          } else if (!hasCachedBootstrap) {
+            // Cold Discover: request sections immediately (doesn't depend on bootstrap)
+            console.log('🔄 Cold Discover: requesting sections');
+            requestDiscoverSectionsInBackground_();
+          }
         }
 
         // Now await bootstrap data
@@ -2196,10 +2238,9 @@ async function copyText(text){
         FILTERS_HAVE_PENDING_CHANGES = false;
         const applyBtn = getCachedElement('applyBtn');
         if (applyBtn) {
-          applyBtn.textContent = 'Search catalog';
+          applyBtn.textContent = 'Apply';
           applyBtn.title = '';
         }
-        updateResetButtonVisibility();
         // Only reload if in Catalog view
         if (CURRENT_VIEW === 'catalog') {
           reloadResults(1);
@@ -2553,6 +2594,7 @@ async function copyText(text){
 
         const discoverView = getCachedElement('discoverView');
         const catalogView = getCachedElement('resultsWrap');
+        const catalogToolbar = getCachedElement('catalogToolbar');
         const discoverStrip = document.querySelector('.discover-strip');
         const discoverContext = document.querySelector('.discoverContext');
         const appliedFiltersBar = getCachedElement('appliedFiltersBar');
@@ -2563,6 +2605,7 @@ async function copyText(text){
           // Show Discover view, hide Catalog-specific elements
           if (discoverView) discoverView.style.display = 'block';
           if (catalogView) catalogView.style.display = 'none';
+          if (catalogToolbar) catalogToolbar.style.display = 'none';
           if (discoverStrip) discoverStrip.style.display = 'none';
           if (discoverContext) discoverContext.style.display = 'block';
           if (appliedFiltersBar) appliedFiltersBar.style.display = 'none';
@@ -2577,6 +2620,7 @@ async function copyText(text){
           // Show Catalog view, restore Catalog-specific elements
           if (discoverView) discoverView.style.display = 'none';
           if (catalogView) catalogView.style.display = 'block';
+          if (catalogToolbar) catalogToolbar.style.display = 'block';
           if (discoverStrip) discoverStrip.style.display = 'block';
           if (discoverContext) discoverContext.style.display = 'none';
 

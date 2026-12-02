@@ -523,15 +523,6 @@ test('viewAllForTag_ calls applySearchNow', () => {
 });
 
 // Search from Discover tests
-test('applySearchNow switches to catalog from Discover', () => {
-  const applyFunc = discoveryJsContent.substring(
-    discoveryJsContent.indexOf('function applySearchNow()'),
-    discoveryJsContent.indexOf('function applySearchNow()') + 600
-  );
-  assertContains(applyFunc, "CURRENT_VIEW === 'discover'", 'Should check if in discover view');
-  assertContains(applyFunc, "switchView('catalog')", 'Should switch to catalog before searching');
-});
-
 // URL and browser history state tests
 test('buildFilterStateObject_() includes view state', () => {
   const buildFunc = discoveryJsContent.substring(

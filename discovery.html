@@ -165,63 +165,6 @@
   <div class="introLink">For public facing material, access: <a href="https://interact.redhat.com" target="_blank" rel="noopener">interact.redhat.com &rarr;</a></div>
 </div>
 
-<!-- Shared Search & Filter Module -->
-<div class="sharedSearchWrap">
-  <div class="search-container">
-    <svg class="searchIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-      <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
-    </svg>
-    <input id="globalSearch" placeholder="Search all experiences..."
-           oninput="handleSearchInput()"
-           onkeydown="handleSearchKeydown(event)"
-           onblur="hideRecentSearches()"
-           title="Search across all experiences" />
-    <div id="recentSearchesDropdown" class="recent-searches"></div>
-  </div>
-  <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel">
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
-      <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
-    </svg>
-    <span>More filters</span>
-    <svg class="moreFiltersChevron" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="transition:transform 0.2s;">
-      <path d="M2 3l3 3 3-3"/>
-    </svg>
-  </button>
-  <button class="btn primary" id="applyBtn" onclick="applySearchNow()">Search catalog</button>
-  <button class="btn" id="resetBtn" onclick="resetFilters()" style="display:none;">Reset</button>
-</div>
-
-<!-- Quick Filters -->
-<div class="instant-filters">
-  <span class="instant-filter-label">Quick Filters:</span>
-  <div class="instant-pill" onclick="toggleQuickFilter('Red Hat Enterprise Linux')">
-    RHEL
-  </div>
-  <div class="instant-pill" onclick="toggleQuickFilter('Red Hat OpenShift')">
-    OpenShift
-  </div>
-  <div class="instant-pill" onclick="toggleQuickFilter('Ansible Automation Platform')">
-    Ansible
-  </div>
-  <div class="instant-pill" onclick="toggleQuickFilter('AI')">
-    AI
-  </div>
-  <div class="instant-pill" onclick="toggleQuickFilter('Virtualization')">
-    Virtualization
-  </div>
-</div>
-
-<!-- Advanced Filters (expandable) -->
-<div class="moreFiltersPanel collapsed" id="moreFiltersPanel">
-  <div class="filterRow">
-    <div class="field" id="filter-slot-products"></div>
-    <div class="field" id="filter-slot-tdps"></div>
-    <div class="field" id="filter-slot-salesTactics"></div>
-    <div class="field" id="filter-slot-marketingPrograms"></div>
-    <div class="field" id="filter-slot-creatorNames"></div>
-  </div>
-</div>
-
 <!-- View Switcher (compact segmented control) -->
 <div class="viewSwitcher">
   <button class="viewSegment active" data-view="discover" onclick="switchView('discover')" aria-label="Switch to Discover view">
@@ -236,6 +179,66 @@
     </svg>
     Browse Catalog
   </button>
+</div>
+
+<!-- Catalog Search & Filter Toolbar (visible only in Browse Catalog view) -->
+<div class="catalogToolbar" id="catalogToolbar" style="display:none;">
+  <!-- Search & Filter Module -->
+  <div class="sharedSearchWrap">
+    <div class="search-container">
+      <svg class="searchIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+      </svg>
+      <input id="globalSearch" placeholder="Search all experiences..."
+             oninput="handleSearchInput()"
+             onkeydown="handleSearchKeydown(event)"
+             onblur="hideRecentSearches()"
+             title="Search across all experiences" />
+      <div id="recentSearchesDropdown" class="recent-searches"></div>
+    </div>
+    <button class="btn" id="moreFiltersBtn" onclick="toggleMoreFilters()" title="Show TDP, Creator, Product, and other filter options" aria-expanded="false" aria-controls="moreFiltersPanel">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="opacity:0.7;">
+        <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
+      </svg>
+      <span>More filters</span>
+      <svg class="moreFiltersChevron" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="transition:transform 0.2s;">
+        <path d="M2 3l3 3 3-3"/>
+      </svg>
+    </button>
+    <button class="btn primary" id="applyBtn" onclick="applySearchNow()">Apply</button>
+    <button class="btn" id="resetBtn" onclick="resetFilters()">Reset</button>
+  </div>
+
+  <!-- Quick Filters -->
+  <div class="instant-filters">
+    <span class="instant-filter-label">Quick Filters:</span>
+    <div class="instant-pill" onclick="toggleQuickFilter('Red Hat Enterprise Linux')">
+      RHEL
+    </div>
+    <div class="instant-pill" onclick="toggleQuickFilter('Red Hat OpenShift')">
+      OpenShift
+    </div>
+    <div class="instant-pill" onclick="toggleQuickFilter('Ansible Automation Platform')">
+      Ansible
+    </div>
+    <div class="instant-pill" onclick="toggleQuickFilter('AI')">
+      AI
+    </div>
+    <div class="instant-pill" onclick="toggleQuickFilter('Virtualization')">
+      Virtualization
+    </div>
+  </div>
+
+  <!-- Advanced Filters (expandable) -->
+  <div class="moreFiltersPanel collapsed" id="moreFiltersPanel">
+    <div class="filterRow">
+      <div class="field" id="filter-slot-products"></div>
+      <div class="field" id="filter-slot-tdps"></div>
+      <div class="field" id="filter-slot-salesTactics"></div>
+      <div class="field" id="filter-slot-marketingPrograms"></div>
+      <div class="field" id="filter-slot-creatorNames"></div>
+    </div>
+  </div>
 </div>
 
 <!-- Discover Context -->
