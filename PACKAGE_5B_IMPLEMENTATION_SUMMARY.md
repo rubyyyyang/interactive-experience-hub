@@ -2,9 +2,10 @@
 
 **Date**: 2026-12-07  
 **Branch**: feature/package-5b-appears-in  
-**Commit**: 71ae794  
+**Initial Commit**: 71ae794  
+**Fixes Commit**: 0e677ed (verified issues fixed)  
 **Base**: feature/package-5a-discover (commit 4fa1ea7)  
-**Status**: ✅ Implementation complete, all tests passing
+**Status**: ✅ Implementation complete, verified issues fixed, all tests passing
 
 ---
 
@@ -83,7 +84,26 @@ try {
 return [DISCOVERY_CACHE_SCHEMA_VERSION, sheet.getSheetId(), sheet.getLastRow(), sheet.getLastColumn(), version, ytRows, placementRows].join(":");
 ```
 
-**Total Backend Lines**: ~95 insertions
+**Total Backend Lines**: ~110 insertions (including fixes)
+
+### Backend Fixes (commit 0e677ed)
+
+**Cross-Repository Leakage Fix** (DiscoveryWebApp.js lines 318-391):
+- YouTube records now receive `null` placementMap (not actual map)
+- Both index building and single record retrieval updated
+- Prevents Request_Master/YouTube_Responses Number collision
+
+**Cache Invalidation** (DiscoveryWebApp.js line 28, RM_Triggers.js lines 95-106):
+- Incremented cache schema version 7 → 8
+- Added Placement_Registry edit handler to RM_Triggers.js
+- Single-cell and multi-cell edits invalidate discovery cache
+- No lifecycle processing triggered for placement edits
+
+**URL Validation** (DiscoveryWebApp.js lines 1933-1939):
+- Validates destination URLs before storing
+- Rejects `[link removed]` placeholders
+- Requires valid HTTP/HTTPS protocol
+- Invalid URLs stored as empty string (render as plain text)
 
 ### Frontend (discovery_js.html)
 
@@ -120,9 +140,9 @@ ${(rec.placements && rec.placements.length > 0) ? `
 
 **Total Frontend Lines**: ~22 insertions
 
-### Tests (tests/package-5b-appears-in.test.js)
+### Tests
 
-**New test file**: 29 tests covering:
+**Structural Tests** (tests/package-5b-appears-in.test.js): 31 tests covering:
 1. Cache schema version increment
 2. Configuration constants
 3. Placement map building logic
@@ -141,19 +161,31 @@ ${(rec.placements && rec.placements.length > 0) ? `
 16. Administrative field exclusion
 17. Error handling
 
-**Test Results**: ✅ **29/29 passing**
+**Behavioral Tests** (tests/package-5b-behavioral.test.js): 7 tests with mocked data:
+1. Valid numeric Request_IDs parsing and mapping
+2. URL_MATCH/MANUAL/KIOSK_ALL exclusion
+3. Placement_ID deduplication per demo
+4. URL validation ([link removed] and malformed URLs)
+5. Missing sheet graceful degradation
+6. Error handling returns empty map
+7. Numeric Request_IDs valid regardless of Association_Method
+
+**Test Results**: ✅ **31 structural + 7 behavioral = 38 Package 5B tests passing**
 
 **Updated**: `tests/package-5a-discover-view.test.js`
-- Updated cache version expectation from 6 → 7
+- Updated cache version expectation from 7 → 8
 
 **Updated**: `package.json`
-- Added `package-5b-appears-in.test.js` to test script
+- Added `package-5b-appears-in.test.js` and `package-5b-behavioral.test.js` to test script
 
-**Total Test Lines**: ~253 insertions
+**Updated**: `tests/node-loader.js`
+- Exported `buildPlacementMap_` for behavioral tests
+
+**Total Test Lines**: ~530 insertions (253 structural + 277 behavioral)
 
 ---
 
-## Full Test Suite Results
+## Full Test Suite Results (After Fixes)
 
 ```
 npm test
@@ -219,16 +251,19 @@ npm test
 ✅ All chip removal tests passed (10/10 passed)
 
 === Package 5B: Appears in Feature ===
-✅ All Package 5B tests passed (29/29 passed)
+✅ All Package 5B structural tests passed (31/31 passed)
+
+=== Package 5B: Behavioral Tests ===
+✅ All Package 5B behavioral tests passed (7/7 passed)
 
 =====================================
-TOTAL: 255 tests
-PASSED: 255
+TOTAL: 262 tests
+PASSED: 262
 FAILED: 0
 =====================================
 ```
 
-**Status**: ✅ **All tests passing**
+**Status**: ✅ **All tests passing** (262 total, +7 from initial implementation)
 
 ---
 
@@ -390,15 +425,25 @@ The following are explicitly **NOT** in V1:
 **Commit**: 71ae794  
 **Remote**: https://github.com/rubyyyyang/interactive-experience-hub/pull/new/feature/package-5b-appears-in
 
-**Files Changed**: 5
+**Initial Implementation (71ae794)**: 5 files changed
 - `DiscoveryWebApp.js`: +95 lines (backend)
 - `discovery_js.html`: +22 lines (frontend)
 - `tests/package-5b-appears-in.test.js`: +253 lines (new test file)
 - `tests/package-5a-discover-view.test.js`: ~1 line (version update)
 - `package.json`: ~1 line (test script update)
 
-**Total Additions**: ~367 lines  
-**Total Deletions**: ~11 lines (version updates)
+**Fixes (0e677ed)**: 8 files changed
+- `DiscoveryWebApp.js`: +20 lines (leakage fix, cache version, URL validation)
+- `RM_Triggers.js`: +12 lines (Placement_Registry edit handler)
+- `tests/package-5b-behavioral.test.js`: +277 lines (new behavioral tests)
+- `tests/node-loader.js`: +1 line (export buildPlacementMap_)
+- `tests/package-5b-appears-in.test.js`: +4 lines (updated version, new tests)
+- `tests/package-5a-discover-view.test.js`: ~1 line (version 8)
+- `package.json`: ~1 line (add behavioral tests)
+- `PACKAGE_5B_IMPLEMENTATION_SUMMARY.md`: +600 lines (new doc)
+
+**Total Additions**: ~1,286 lines  
+**Total Deletions**: ~20 lines
 
 **Co-Authored-By**: Claude Sonnet 4.5
 
