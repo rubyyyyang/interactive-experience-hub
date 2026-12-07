@@ -40,16 +40,17 @@ function assert(condition, message) {
 console.log('\n=== Package 5B: Appears in Feature Tests ===\n');
 
 // Cache Schema Version
-test('Cache schema version incremented to 7', () => {
+test('Cache schema version incremented to 8', () => {
   const versionMatch = discoveryWebAppContent.match(/DISCOVERY_CACHE_SCHEMA_VERSION\s*=\s*(\d+)/);
   assert(versionMatch, 'DISCOVERY_CACHE_SCHEMA_VERSION constant not found');
   const version = parseInt(versionMatch[1], 10);
-  assert(version === 7, `Cache schema version should be 7, got ${version}`);
+  assert(version === 8, `Cache schema version should be 8 (fixed YouTube leakage), got ${version}`);
 });
 
-test('Cache version comment documents Package 5B', () => {
+test('Cache version comment documents Package 5B fixes', () => {
   assert(discoveryWebAppContent.includes('Version 7'), 'Version 7 comment missing');
-  assert(discoveryWebAppContent.match(/Version 7.*placements.*Placement_Registry/i), 'Package 5B comment missing');
+  assert(discoveryWebAppContent.includes('Version 8'), 'Version 8 comment missing');
+  assert(discoveryWebAppContent.match(/Version 8.*YouTube.*placement.*leakage/i), 'Version 8 fix comment missing');
 });
 
 // Configuration
@@ -152,11 +153,14 @@ test('getDiscoveryRecord builds placementMap', () => {
   assert(funcMatch[0].includes('buildPlacementMap_'), 'Missing buildPlacementMap_ call in getDiscoveryRecord');
 });
 
-test('getDiscoveryRecord passes placementMap to both repository paths', () => {
+test('getDiscoveryRecord passes null to YouTube records, placementMap to Request_Master only', () => {
   const funcMatch = discoveryWebAppContent.match(/function getDiscoveryRecord\s*\([\s\S]*?(?=\nfunction\s+\w+|$)/);
   assert(funcMatch, 'getDiscoveryRecord function not found');
-  const calls = funcMatch[0].match(/buildDiscoveryRecordFromRow_[^;]*placementMap/g);
-  assert(calls && calls.length >= 2, 'placementMap not passed to both Request_Master and YouTube paths');
+  // YouTube path should pass null
+  assert(funcMatch[0].match(/buildDiscoveryRecordFromRow_[^;]*,\s*null\s*\)/), 'YouTube path should pass null for placementMap');
+  // Request_Master path should pass placementMap
+  const rmMatch = funcMatch[0].match(/\/\/ Handle Request_Master[\s\S]*buildDiscoveryRecordFromRow_[^;]*placementMap/);
+  assert(rmMatch, 'Request_Master path should pass placementMap');
 });
 
 // Cache Version Key
@@ -221,6 +225,21 @@ test('buildPlacementMap_ catches errors and returns empty map', () => {
   assert(funcMatch[0].match(/try\s*\{[\s\S]*?catch/), 'Missing try-catch block');
   assert(funcMatch[0].includes('console.error'), 'Missing error logging');
   assert(funcMatch[0].match(/return\s+\{\s*\}/), 'Missing empty map return in catch');
+});
+
+// Cache Invalidation Trigger
+test('Placement_Registry edits trigger cache invalidation', () => {
+  const triggersFile = require('fs').readFileSync(require('path').join(__dirname, '..', 'RM_Triggers.js'), 'utf8');
+  assert(triggersFile.match(/Placement_Registry/), 'RM_Triggers should handle Placement_Registry edits');
+  assert(triggersFile.match(/Placement_Registry[\s\S]*?bumpDiscoveryDataVersion_/), 'Should invalidate cache on Placement_Registry edit');
+});
+
+// URL Validation
+test('buildPlacementMap_ validates destination URLs', () => {
+  const funcMatch = discoveryWebAppContent.match(/function buildPlacementMap_[\s\S]*?(?=\nfunction\s+\w+|$)/);
+  assert(funcMatch, 'buildPlacementMap_ function not found');
+  assert(funcMatch[0].match(/link removed/i), 'Should check for [link removed] placeholder');
+  assert(funcMatch[0].includes('http') || funcMatch[0].includes('https'), 'Should validate HTTP/HTTPS protocol');
 });
 
 console.log('\n=== TEST SUMMARY ===');

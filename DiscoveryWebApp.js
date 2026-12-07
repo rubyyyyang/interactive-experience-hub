@@ -25,7 +25,8 @@
 // Version 5: Changed publishStateTags facet map to use lowercase keys for case-insensitive grouping
 // Version 6: UX refinement - removed 8-record limit per section, all records now returned in Discover sections
 // Version 7: Added placements array to record model from Placement_Registry integration (Package 5B)
-const DISCOVERY_CACHE_SCHEMA_VERSION = 7;
+// Version 8: Fixed YouTube record placement leakage, enforced Request_Master-only associations
+const DISCOVERY_CACHE_SCHEMA_VERSION = 8;
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
@@ -318,9 +319,6 @@ function getDiscoverSections() {
 function getDiscoveryRecord(recordId) {
   const id = String(recordId || "");
 
-  // Build placement map for single record retrieval (consistent with index path)
-  const placementMap = buildPlacementMap_({ spreadsheet: SpreadsheetApp.getActiveSpreadsheet() });
-
   // Handle YouTube records (format: "yt-{rowNumber}")
   if (id.indexOf("yt-") === 0) {
     const ytRowNumber = Number(id.slice(3));
@@ -335,7 +333,8 @@ function getDiscoveryRecord(recordId) {
 
     const ytHeaderMap = getHeaderMapFromSheet(ytSheet, 1);
     const row = ytSheet.getRange(ytRowNumber, 1, 1, ytSheet.getLastColumn()).getValues()[0];
-    const ytItem = buildDiscoveryRecordFromRow_(row, ytRowNumber, ytHeaderMap, { linkOverrides: {} }, placementMap);
+    // YouTube records do NOT receive placementMap - pass null to ensure empty placements
+    const ytItem = buildDiscoveryRecordFromRow_(row, ytRowNumber, ytHeaderMap, { linkOverrides: {} }, null);
     ytItem.recordId = id;
 
     // For YouTube records, fall back to creation link as production link if needed
@@ -380,6 +379,9 @@ function getDiscoveryRecord(recordId) {
   ) {
     throw new Error("Record not found.");
   }
+
+  // Build placement map only for Request_Master records
+  const placementMap = buildPlacementMap_({ spreadsheet: SpreadsheetApp.getActiveSpreadsheet() });
 
   const row = sh.getRange(rowNumber, 1, 1, sh.getLastColumn()).getValues()[0];
   const item = buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sh, placementMap);
@@ -1318,7 +1320,8 @@ function getDiscoveryIndexBundle_(options) {
         if (ytStatus !== "published" && ytStatus !== "demo published" && ytStatus !== "demo reviewed") continue;
       }
       var ytRowNumber = 2 + yi;
-      var ytItem = buildDiscoveryRecordFromRow_(ytData[yi], ytRowNumber, ytHeaderMap, { linkOverrides: {} }, placementMap);
+      // YouTube records do NOT receive placementMap - pass null to ensure empty placements
+      var ytItem = buildDiscoveryRecordFromRow_(ytData[yi], ytRowNumber, ytHeaderMap, { linkOverrides: {} }, null);
       if (!ytItem.productionLink && ytItem.creationLink) {
         ytItem.productionLink = ytItem.creationLink;
         ytItem.isReadyToUse = true;
@@ -1930,11 +1933,18 @@ function buildPlacementMap_(options) {
       if (ids.length === 0) continue;
 
       // Build placement object (only fields needed for display)
+      const rawUrl = normalizeText_(row[headerMap["Destination_URL"]] || "");
+      // Only pass valid HTTP/HTTPS URLs through ensureHttps_, reject placeholders and malformed URLs
+      let validUrl = "";
+      if (rawUrl && !rawUrl.match(/\[link removed\]/i) && rawUrl.match(/^https?:\/\//i)) {
+        validUrl = ensureHttps_(rawUrl);
+      }
+
       const placement = {
         placementId: placementId,
         placementName: normalizeText_(row[headerMap["Placement_Name"]] || ""),
         placementType: normalizeText_(row[headerMap["Placement_Type"]] || ""),
-        destinationUrl: ensureHttps_(normalizeText_(row[headerMap["Destination_URL"]] || ""))
+        destinationUrl: validUrl
       };
 
       // Add placement to each referenced demo (deduplicate by Placement_ID per demo)
