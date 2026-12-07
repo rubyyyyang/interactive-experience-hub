@@ -3555,6 +3555,27 @@ function renderDrawerLink(label, url, actionLabel, recordId){
             </div>
           </div>
 
+          ${(rec.placements && rec.placements.length > 0) ? `
+            <div class="drawerSection" style="border-top:1px solid var(--border);padding-top:16px;">
+              <div class="drawerKicker">Appears in</div>
+              <div style="font-size:13px;line-height:1.8;color:var(--text);">
+                ${rec.placements.map(function(p) {
+                  const hasValidUrl = p.destinationUrl && (p.destinationUrl.startsWith('http://') || p.destinationUrl.startsWith('https://'));
+                  const typeBadge = p.placementType ? '<span style="font-size:11px;color:var(--muted);margin-left:6px;">(' + escapeHtml(p.placementType) + ')</span>' : '';
+
+                  return '<div style="margin-bottom:8px;display:flex;align-items:baseline;gap:6px;">' +
+                    '<span style="color:var(--muted);">•</span>' +
+                    (hasValidUrl ?
+                      '<a href="' + escapeAttr(p.destinationUrl) + '" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:500;">' + escapeHtml(p.placementName) + '</a>' :
+                      '<span style="font-weight:500;">' + escapeHtml(p.placementName) + '</span>'
+                    ) +
+                    typeBadge +
+                    '</div>';
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+
           ${(normalizeMetadataValue(rec.creatorName) || normalizeMetadataValue(rec.creatorTeam) || normalizeMetadataValue(rec.creatorEmail)) ? `
             <div class="drawerSection" style="border-top:1px solid var(--border);padding-top:16px;">
               <div class="drawerKicker">Created by</div>
