@@ -242,6 +242,26 @@ test('buildPlacementMap_ validates destination URLs', () => {
   assert(funcMatch[0].includes('http') || funcMatch[0].includes('https'), 'Should validate HTTP/HTTPS protocol');
 });
 
+test('buildPlacementMap_ rejects malformed URLs', () => {
+  const funcMatch = discoveryWebAppContent.match(/function buildPlacementMap_[\s\S]*?(?=\nfunction\s+\w+|$)/);
+  assert(funcMatch, 'buildPlacementMap_ function not found');
+  assert(funcMatch[0].includes('new URL'), 'Should use URL parsing for validation');
+  assert(funcMatch[0].match(/hostname/), 'Should validate hostname presence');
+});
+
+// Client Cache Versioning
+test('Bootstrap cache key includes version suffix', () => {
+  assert(discoveryJsContent.match(/BOOTSTRAP_CACHE_KEY\s*=\s*['"]discovery_bootstrap_cache_v\d+['"]/), 'Bootstrap cache key should include version suffix');
+});
+
+test('Bootstrap cache version incremented to v2 for Package 5B', () => {
+  assert(discoveryJsContent.match(/BOOTSTRAP_CACHE_KEY\s*=\s*['"]discovery_bootstrap_cache_v2['"]/), 'Bootstrap cache should be v2');
+});
+
+test('Discover cache key version incremented to v2', () => {
+  assert(discoveryJsContent.match(/DISCOVER_CACHE_KEY\s*=\s*['"]discover-sections-v2['"]/), 'Discover cache should be v2');
+});
+
 console.log('\n=== TEST SUMMARY ===');
 console.log(`Total: ${passed + failed}`);
 console.log(`Passed: ${passed}`);

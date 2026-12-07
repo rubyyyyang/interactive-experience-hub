@@ -313,6 +313,65 @@ test('Numeric Request_IDs valid regardless of Association_Method', () => {
   global.getHeaderMapFromSheet = originalGetHeaderMap;
 });
 
+// Test 8: Malformed URLs are rejected (missing hostname)
+test('buildPlacementMap_ rejects malformed URLs with missing hostnames', () => {
+  const mockSpreadsheet = {
+    getSheetByName: function(name) {
+      if (name === 'Placement_Registry') {
+        return {
+          getLastRow: function() { return 5; },
+          getLastColumn: function() { return 7; },
+          getRange: function(row, col, numRows, numCols) {
+            return {
+              getDisplayValues: function() {
+                return [
+                  ['LIV-M1', 'Malformed 1', 'Livestream', '', 'http://', '', '400'],
+                  ['LIV-M2', 'Malformed 2', 'Event', '', 'https://', '', '401'],
+                  ['LIV-M3', 'Malformed 3', 'Event', '', 'http:///', '', '402'],
+                  ['LIV-VALID', 'Valid URL', 'Event', '', 'https://example.com', '', '403']
+                ];
+              }
+            };
+          }
+        };
+      }
+      return null;
+    }
+  };
+
+  const originalGetHeaderMap = global.getHeaderMapFromSheet;
+  global.getHeaderMapFromSheet = function(sheet, row) {
+    return {
+      'Placement_ID': 0,
+      'Placement_Name': 1,
+      'Placement_Type': 2,
+      'Parent_Placement_ID': 3,
+      'Destination_URL': 4,
+      'Association_Method': 5,
+      'Request_IDs': 6
+    };
+  };
+
+  const map = webapp.buildPlacementMap_({ spreadsheet: mockSpreadsheet });
+
+  // Malformed URLs should have empty destinationUrl
+  assert(map['400'], 'Demo #400 should exist');
+  assert(map['400'][0].destinationUrl === '', 'Malformed http:// should have empty URL');
+
+  assert(map['401'], 'Demo #401 should exist');
+  assert(map['401'][0].destinationUrl === '', 'Malformed https:// should have empty URL');
+
+  assert(map['402'], 'Demo #402 should exist');
+  assert(map['402'][0].destinationUrl === '', 'Malformed http:/// should have empty URL');
+
+  // Valid URL should be preserved (and upgraded to HTTPS)
+  assert(map['403'], 'Demo #403 should exist');
+  assert(map['403'][0].destinationUrl.startsWith('https://'), 'Valid URL should be HTTPS');
+  assert(map['403'][0].destinationUrl.includes('example.com'), 'Valid URL should contain hostname');
+
+  global.getHeaderMapFromSheet = originalGetHeaderMap;
+});
+
 console.log('\n=== TEST SUMMARY ===');
 console.log(`Total: ${passed + failed}`);
 console.log(`Passed: ${passed}`);
