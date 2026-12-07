@@ -93,6 +93,20 @@ function handleSpreadsheetEdit(event) {
     const sheetName = sheet.getName();
     const masterSheetName = getMasterSheetName();
 
+    // Handle Placement_Registry edits (Package 5B)
+    if (sheetName === "Placement_Registry") {
+      if (range.getRow() <= 1) {
+        // Header row edit - ignore
+        return;
+      }
+      // Any Placement_Registry data edit invalidates discovery cache
+      console.log("Placement_Registry edit detected - invalidating discovery cache");
+      if (typeof bumpDiscoveryDataVersion_ === "function") {
+        bumpDiscoveryDataVersion_();
+      }
+      return; // No lifecycle processing for placement edits
+    }
+
     // Handle Request_Master
     if (sheetName === masterSheetName) {
       if (range.getRow() <= ENHANCED_CONFIG.SHEETS.HEADER_ROW) {
