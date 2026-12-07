@@ -1934,10 +1934,19 @@ function buildPlacementMap_(options) {
 
       // Build placement object (only fields needed for display)
       const rawUrl = normalizeText_(row[headerMap["Destination_URL"]] || "");
-      // Only pass valid HTTP/HTTPS URLs through ensureHttps_, reject placeholders and malformed URLs
+      // Validate URL structure: reject placeholders, malformed URLs, missing hostnames
       let validUrl = "";
       if (rawUrl && !rawUrl.match(/\[link removed\]/i) && rawUrl.match(/^https?:\/\//i)) {
-        validUrl = ensureHttps_(rawUrl);
+        // Additional validation: must have hostname after protocol
+        // Reject: "http://", "https://", "http:///path", etc.
+        try {
+          const testUrl = new URL(rawUrl.startsWith('http://') ? rawUrl : 'https://' + rawUrl.replace(/^https?:\/\//, ''));
+          if (testUrl.hostname && testUrl.hostname.length > 0 && testUrl.hostname !== 'localhost') {
+            validUrl = ensureHttps_(rawUrl);
+          }
+        } catch (e) {
+          // Invalid URL structure, keep validUrl empty
+        }
       }
 
       const placement = {

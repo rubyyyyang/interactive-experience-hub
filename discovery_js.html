@@ -1547,7 +1547,7 @@ async function copyText(text){
 }
 
 
-      const BOOTSTRAP_CACHE_KEY = 'discovery_bootstrap_cache';
+      const BOOTSTRAP_CACHE_KEY = 'discovery_bootstrap_cache_v2'; // v2: Package 5B placements field
 
       function getCachedBootstrap_() {
         try {
@@ -1827,7 +1827,7 @@ async function copyText(text){
       }
 
       // Bounded client caching for Discover sections
-      const DISCOVER_CACHE_KEY = 'discover-sections-v1';
+      const DISCOVER_CACHE_KEY = 'discover-sections-v2'; // v2: Package 5B placements field
 
       function getCachedDiscoverSections_() {
         try {
