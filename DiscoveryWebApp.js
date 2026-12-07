@@ -1935,17 +1935,15 @@ function buildPlacementMap_(options) {
       // Build placement object (only fields needed for display)
       const rawUrl = normalizeText_(row[headerMap["Destination_URL"]] || "");
       // Validate URL structure: reject placeholders, malformed URLs, missing hostnames
+      // Apps Script V8 runtime does not support URL constructor, use regex validation
       let validUrl = "";
       if (rawUrl && !rawUrl.match(/\[link removed\]/i) && rawUrl.match(/^https?:\/\//i)) {
-        // Additional validation: must have hostname after protocol
-        // Reject: "http://", "https://", "http:///path", etc.
-        try {
-          const testUrl = new URL(rawUrl.startsWith('http://') ? rawUrl : 'https://' + rawUrl.replace(/^https?:\/\//, ''));
-          if (testUrl.hostname && testUrl.hostname.length > 0 && testUrl.hostname !== 'localhost') {
-            validUrl = ensureHttps_(rawUrl);
-          }
-        } catch (e) {
-          // Invalid URL structure, keep validUrl empty
+        // Regex pattern: protocol + hostname with TLD (domain.tld format minimum)
+        // Accepts: https://example.com, http://example.com/path, https://example.com?query, https://example.com#fragment
+        // Rejects: http://, https://, http:///, http://?query, http://#fragment, http://localhost
+        const hostnamePattern = /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}/;
+        if (hostnamePattern.test(rawUrl)) {
+          validUrl = ensureHttps_(rawUrl);
         }
       }
 

@@ -372,6 +372,67 @@ test('buildPlacementMap_ rejects malformed URLs with missing hostnames', () => {
   global.getHeaderMapFromSheet = originalGetHeaderMap;
 });
 
+// Test 9: Valid URLs with query strings and fragments are preserved (no URL constructor)
+test('buildPlacementMap_ preserves valid URLs with query strings and fragments', () => {
+  const mockSpreadsheet = {
+    getSheetByName: function(name) {
+      if (name === 'Placement_Registry') {
+        return {
+          getLastRow: function() { return 5; },
+          getLastColumn: function() { return 7; },
+          getRange: function(row, col, numRows, numCols) {
+            return {
+              getDisplayValues: function() {
+                return [
+                  ['LIV-Q1', 'URL with query', 'Livestream', '', 'https://example.com/path?param=value', '', '500'],
+                  ['LIV-Q2', 'URL with fragment', 'Event', '', 'http://example.org/page#section', '', '501'],
+                  ['LIV-Q3', 'URL with both', 'Event', '', 'https://example.net/path?q=1#anchor', '', '502'],
+                  ['LIV-Q4', 'Simple URL', 'Event', '', 'https://redhat.com/', '', '503']
+                ];
+              }
+            };
+          }
+        };
+      }
+      return null;
+    }
+  };
+
+  const originalGetHeaderMap = global.getHeaderMapFromSheet;
+  global.getHeaderMapFromSheet = function(sheet, row) {
+    return {
+      'Placement_ID': 0,
+      'Placement_Name': 1,
+      'Placement_Type': 2,
+      'Parent_Placement_ID': 3,
+      'Destination_URL': 4,
+      'Association_Method': 5,
+      'Request_IDs': 6
+    };
+  };
+
+  const map = webapp.buildPlacementMap_({ spreadsheet: mockSpreadsheet });
+
+  // All valid URLs should be preserved (ensureHttps_ returns protocol as-is)
+  assert(map['500'], 'Demo #500 should exist');
+  assert(map['500'][0].destinationUrl === 'https://example.com/path?param=value', 'HTTPS URL with query preserved');
+  assert(map['500'][0].destinationUrl.includes('?param=value'), 'Query string should be preserved');
+
+  assert(map['501'], 'Demo #501 should exist');
+  assert(map['501'][0].destinationUrl === 'http://example.org/page#section', 'HTTP URL with fragment preserved as-is');
+  assert(map['501'][0].destinationUrl.includes('#section'), 'Fragment should be preserved');
+
+  assert(map['502'], 'Demo #502 should exist');
+  assert(map['502'][0].destinationUrl === 'https://example.net/path?q=1#anchor', 'URL with query and fragment preserved');
+  assert(map['502'][0].destinationUrl.includes('?q=1'), 'Query in combined URL preserved');
+  assert(map['502'][0].destinationUrl.includes('#anchor'), 'Fragment in combined URL preserved');
+
+  assert(map['503'], 'Demo #503 should exist');
+  assert(map['503'][0].destinationUrl === 'https://redhat.com/', 'Simple HTTPS URL preserved');
+
+  global.getHeaderMapFromSheet = originalGetHeaderMap;
+});
+
 console.log('\n=== TEST SUMMARY ===');
 console.log(`Total: ${passed + failed}`);
 console.log(`Passed: ${passed}`);
