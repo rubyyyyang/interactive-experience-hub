@@ -242,11 +242,11 @@ test('buildPlacementMap_ validates destination URLs', () => {
   assert(funcMatch[0].includes('http') || funcMatch[0].includes('https'), 'Should validate HTTP/HTTPS protocol');
 });
 
-test('buildPlacementMap_ rejects malformed URLs', () => {
+test('buildPlacementMap_ uses Apps Script-compatible URL validation', () => {
   const funcMatch = discoveryWebAppContent.match(/function buildPlacementMap_[\s\S]*?(?=\nfunction\s+\w+|$)/);
   assert(funcMatch, 'buildPlacementMap_ function not found');
-  assert(funcMatch[0].includes('new URL'), 'Should use URL parsing for validation');
-  assert(funcMatch[0].match(/hostname/), 'Should validate hostname presence');
+  assert(!funcMatch[0].includes('new URL'), 'Should NOT use URL constructor (unavailable in Apps Script V8)');
+  assert(funcMatch[0].match(/hostnamePattern/i) || funcMatch[0].match(/hostname.*test/i), 'Should validate hostname with regex pattern');
 });
 
 // Client Cache Versioning
