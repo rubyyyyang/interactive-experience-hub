@@ -980,6 +980,8 @@ function runPerformanceLabels() {
   var outActionStatus = [];
 
   var currentActionStatusValues = sheet.getRange(startRow, cols.actionStatusCol, dataRows, 1).getValues();
+  var currentAssignedValues = sheet.getRange(startRow, cols.assignedCol, dataRows, 1).getValues();
+  var currentActionValues = sheet.getRange(startRow, cols.actionCol, dataRows, 1).getValues();
 
   for (var i = 0; i < allData.length; i++) {
     var row = allData[i];
@@ -1014,8 +1016,14 @@ function runPerformanceLabels() {
       var assigned = '';
       var actionStatus = '';
       var currentStatus = normalizeActionStatus_(String(currentActionStatusValues[i][0] || '').trim());
+      var currentAssigned = String(currentAssignedValues[i][0] || '').trim();
+      var currentAction = String(currentActionValues[i][0] || '').trim();
 
-      if (c.action && c.action !== 'No action needed') {
+      // For skipped rows (including AI Videos), preserve existing lifecycle-managed fields
+      if (c.outcome === 'skipped') {
+        assigned = currentAssigned;
+        actionStatus = currentStatus;
+      } else if (c.action && c.action !== 'No action needed') {
         if (CREATOR_ACTIONS_.indexOf(c.action) !== -1) {
           assigned = String(safeGetByName(row, headerMap, ENHANCED_CONFIG.COLUMNS.CREATOR_NAME) || '').trim() || 'Creator';
         } else if (ADMIN_ACTIONS_.indexOf(c.action) !== -1) {
