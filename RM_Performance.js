@@ -841,7 +841,9 @@ function classifyRow_(row, headerMap, seenNumbers, referenceDate) {
 
   var assetType = String(safeGetByName(row, headerMap, ENHANCED_CONFIG.COLUMNS.ASSET_TYPE) || '').trim();
   if (assetType === 'AI Video') {
-    return makeSkipResult_('AI Video not applicable to Interactive Demo performance framework');
+    var result = makeSkipResult_('AI Video not applicable to Interactive Demo performance framework');
+    result.isAIVideo = true;
+    return result;
   }
 
   var rowStatus = String(safeGetByName(row, headerMap, ENHANCED_CONFIG.COLUMNS.STATUS) || '').trim();
@@ -1019,8 +1021,9 @@ function runPerformanceLabels() {
       var currentAssigned = String(currentAssignedValues[i][0] || '').trim();
       var currentAction = String(currentActionValues[i][0] || '').trim();
 
-      // For skipped rows (including AI Videos), preserve existing lifecycle-managed fields
-      if (c.outcome === 'skipped') {
+      // For AI Video rows excluded from performance scoring, preserve all existing lifecycle fields
+      if (c.outcome === 'skipped' && c.isAIVideo) {
+        outAction[outAction.length - 1] = [currentAction];
         assigned = currentAssigned;
         actionStatus = currentStatus;
       } else if (c.action && c.action !== 'No action needed') {
