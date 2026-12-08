@@ -231,7 +231,10 @@ function extractCreatorFormData(event) {
       "Creation Link "
     ]),
 
+    assetType: getLastNonEmptyByHeader("Asset Type"),
+    aiVideoSubtype: getLastNonEmptyByHeader("AI Video Subtype"),
     contentType: getLastNonEmptyByHeader("Content Type"),
+    journeyStage: getLastNonEmptyByHeader("Journey Stage"),
     quarter: getLastNonEmptyByHeader("What quarter was this content created in?"),
 
     demoDescription: getAnyByHeaders([
@@ -256,6 +259,7 @@ function extractCreatorFormData(event) {
     tdp: getLastNonEmptyByHeader("Related Technology Decision Point?"),
     salesTactic: getLastNonEmptyByHeader("Related Sales Tactic?"),
     marketingProgram: getLastNonEmptyByHeader("Related Marketing Program?"),
+    taxonomyMappingNotes: getLastNonEmptyByHeader("Taxonomy Mapping Notes"),
     syntheticVoice: getLastNonEmptyByHeader("Synthetic Voice Used?"),
     translation: getLastNonEmptyByHeader("Translation Used?"),
     mobileFriendly: getLastNonEmptyByHeader("Mobile-friendly design considered?"),
@@ -374,7 +378,10 @@ function buildCreatorPayload(formData, currentStatus) {
     [ENHANCED_CONFIG.COLUMNS.DURATION]: normalizeDuration_(formData.duration),
     [ENHANCED_CONFIG.COLUMNS.DESCRIPTION_FOR_SEO]: formData.descriptionForSeo,
 
+    [ENHANCED_CONFIG.COLUMNS.ASSET_TYPE]: formData.assetType || "Interactive Demo",
+    [ENHANCED_CONFIG.COLUMNS.AI_VIDEO_SUBTYPE]: formData.aiVideoSubtype || "NA",
     [ENHANCED_CONFIG.COLUMNS.CONTENT_TYPE]: formData.contentType,
+    [ENHANCED_CONFIG.COLUMNS.JOURNEY_STAGE]: formData.journeyStage,
     [ENHANCED_CONFIG.COLUMNS.PRIMARY_PRODUCT]: formData.primaryProduct,
     [ENHANCED_CONFIG.COLUMNS.PRODUCT]: formData.otherProducts,
     [ENHANCED_CONFIG.COLUMNS.PRIMARY_TOPIC]: formData.primaryTopic,
@@ -384,6 +391,7 @@ function buildCreatorPayload(formData, currentStatus) {
     [ENHANCED_CONFIG.COLUMNS.TDP]: formData.tdp,
     [ENHANCED_CONFIG.COLUMNS.SALES_TACTIC]: formData.salesTactic,
     [ENHANCED_CONFIG.COLUMNS.MARKETING_PROGRAM]: formData.marketingProgram,
+    [ENHANCED_CONFIG.COLUMNS.TAXONOMY_MAPPING_NOTES]: formData.taxonomyMappingNotes,
     [ENHANCED_CONFIG.COLUMNS.DESTINATION]: formData.destinationChannels,
   };
 
@@ -585,7 +593,10 @@ function prepareCreatorOnlyDocumentData(formData) {
     [ENHANCED_CONFIG.COLUMNS.DURATION]: normalizeDuration_(formData.duration),
     [ENHANCED_CONFIG.COLUMNS.DESCRIPTION_FOR_SEO]: formData.descriptionForSeo,
 
+    [ENHANCED_CONFIG.COLUMNS.ASSET_TYPE]: formData.assetType || "Interactive Demo",
+    [ENHANCED_CONFIG.COLUMNS.AI_VIDEO_SUBTYPE]: formData.aiVideoSubtype || "NA",
     [ENHANCED_CONFIG.COLUMNS.CONTENT_TYPE]: formData.contentType,
+    [ENHANCED_CONFIG.COLUMNS.JOURNEY_STAGE]: formData.journeyStage,
     [ENHANCED_CONFIG.COLUMNS.PRIMARY_PRODUCT]: formData.primaryProduct,
     [ENHANCED_CONFIG.COLUMNS.PRODUCT]: formData.otherProducts,
     [ENHANCED_CONFIG.COLUMNS.PRIMARY_TOPIC]: formData.primaryTopic,
@@ -595,6 +606,7 @@ function prepareCreatorOnlyDocumentData(formData) {
     [ENHANCED_CONFIG.COLUMNS.TDP]: formData.tdp,
     [ENHANCED_CONFIG.COLUMNS.SALES_TACTIC]: formData.salesTactic,
     [ENHANCED_CONFIG.COLUMNS.MARKETING_PROGRAM]: formData.marketingProgram,
+    [ENHANCED_CONFIG.COLUMNS.TAXONOMY_MAPPING_NOTES]: formData.taxonomyMappingNotes,
     [ENHANCED_CONFIG.COLUMNS.DESTINATION]: formData.destinationChannels,
 
     [ENHANCED_CONFIG.COLUMNS.STATUS]: ENHANCED_CONFIG.STATUS.DEMO_RECEIVED,
