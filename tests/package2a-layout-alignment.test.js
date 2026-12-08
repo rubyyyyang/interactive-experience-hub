@@ -13,20 +13,20 @@ test('Global Header is outside .wrap container',
 
 // Test consistent 1600px max-width alignment
 const headerContainerMaxWidth = css.match(/\.headerContainer\s*{[^}]*max-width:\s*(\d+)px/);
-const pageSubtitleMaxWidth = css.match(/\.pageSubtitle\s*{[^}]*max-width:\s*(\d+)px/);
+const pageIntroMaxWidth = css.match(/\.pageIntro\s*{[^}]*max-width:\s*(\d+)px/);
 const wrapMaxWidth = css.match(/\.wrap\s*{[^}]*max-width:\s*(\d+)px/);
 
 test('Header container uses 1600px max-width', headerContainerMaxWidth && headerContainerMaxWidth[1] === '1600');
-test('Page subtitle uses 1600px max-width', pageSubtitleMaxWidth && pageSubtitleMaxWidth[1] === '1600');
+test('Page intro uses 1600px max-width', pageIntroMaxWidth && pageIntroMaxWidth[1] === '1600');
 test('.wrap uses 1600px max-width', wrapMaxWidth && wrapMaxWidth[1] === '1600');
 
 // Test horizontal padding strategy
 const headerContainerPadding = css.match(/\.headerContainer\s*{[^}]*padding:\s*12px\s+16px/);
-const pageSubtitlePadding = css.match(/\.pageSubtitle\s*{[^}]*padding:\s*20px\s+0\s+16px\s+0/);
+const pageIntroPadding = css.match(/\.pageIntro\s*{[^}]*padding:\s*0\s+0\s+20px\s+0/);
 const wrapPadding = css.match(/\.wrap\s*{[^}]*padding:\s*0\s+16px\s+40px/);
 
 test('Header container uses 16px horizontal padding', headerContainerPadding !== null);
-test('Page subtitle has 0 horizontal padding (inherits 16px from .wrap)', pageSubtitlePadding !== null);
+test('Page intro has 0 horizontal padding (inherits 16px from .wrap)', pageIntroPadding !== null);
 test('.wrap uses 16px horizontal padding', wrapPadding !== null);
 
 // Test that Header background spans full viewport (no max-width on .globalHeader)

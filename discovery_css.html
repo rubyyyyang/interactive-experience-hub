@@ -452,19 +452,189 @@
         display: none;
       }
 
-      .pageSubtitle {
-        padding: 20px 0 16px 0;
+      /* Page Heading */
+      .pageHeading {
+        font-size: 32px;
+        font-weight: 700;
+        color: var(--ink);
+        margin: 24px auto 16px;
+        max-width: 1600px;
+        line-height: 1.2;
+      }
+
+      /* Page Introduction */
+      .pageIntro {
+        padding: 0 0 20px 0;
         max-width: 1600px;
         margin: 0 auto;
       }
 
-      .pageSubtitle .brand-subtitle,
-      .pageSubtitle .brand-sub-subtitle {
-        margin-bottom: 0;
+      .introText {
+        font-size: 14px;
+        color: var(--muted);
+        margin: 0 0 4px 0;
       }
 
-      .pageSubtitle .brand-sub-subtitle {
-        margin-top: 4px;
+      .introLink {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .introLink a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      .introLink a:hover {
+        text-decoration: underline;
+      }
+
+      /* Shared search above view switcher */
+      .search-container {
+        position: relative;
+      }
+
+      .searchIcon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--muted);
+        pointer-events: none;
+      }
+
+      .search-container input {
+        width: 100%;
+        padding: 10px 12px 10px 38px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        outline: none;
+        background: #fff;
+        color: var(--ink);
+        font-size: 13px;
+      }
+
+      .search-container input:focus {
+        border-color: var(--accent);
+      }
+
+      /* Compact segmented control */
+      .viewSwitcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
+        max-width: 1600px;
+        margin: 0 auto 12px;
+        padding: 4px;
+        background: rgba(0,0,0,0.04);
+        border-radius: 8px;
+      }
+
+      [data-theme="dark"] .viewSwitcher {
+        background: rgba(255,255,255,0.06);
+      }
+
+      .viewSegment {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 24px;
+        background: transparent;
+        border: none;
+        color: var(--muted);
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        border-radius: 6px;
+        position: relative;
+      }
+
+      .viewIcon {
+        opacity: 0.7;
+      }
+
+      .viewSegment:hover {
+        color: var(--ink);
+      }
+
+      .viewSegment:hover .viewIcon {
+        opacity: 1;
+      }
+
+      .viewSegment.active {
+        background: rgba(109, 40, 217, 0.08);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .viewSegment.active .viewIcon {
+        opacity: 1;
+      }
+
+      [data-theme="dark"] .viewSegment.active {
+        background: rgba(109, 40, 217, 0.15);
+      }
+
+      /* Catalog Toolbar Container */
+      .catalogToolbar {
+        /* Outer container - no visual styling */
+      }
+
+      .toolbarWrap {
+        padding: 8px 0 14px;
+      }
+
+      .toolbar {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: var(--shadow);
+        padding: 14px;
+        max-width: 1600px;
+        margin: 0 auto;
+      }
+
+      .searchRow {
+        display: grid;
+        grid-template-columns: minmax(260px, 1.3fr) auto auto auto;
+        gap: 10px;
+        align-items: end;
+        margin-bottom: 12px;
+      }
+
+      .filterRow {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(180px, 1fr));
+        gap: 10px;
+        align-items: start;
+      }
+
+      /* Dark mode toolbar */
+      [data-theme="dark"] .toolbar {
+        background: linear-gradient(to bottom, rgba(17,24,39,.97), rgba(17,24,39,.9));
+      }
+
+      /* Discover Context */
+      .discoverContext {
+        max-width: 1600px;
+        margin: 0 auto 16px;
+      }
+
+      .discoverContext p {
+        font-size: 14px;
+        color: var(--muted);
+        margin: 0;
+      }
+
+      .viewSegment:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* Catalog-only toolbar elements */
+      .toolbar.catalog-only {
+        display: none;
       }
 
       /* Responsive */
@@ -1259,6 +1429,137 @@
       .discover-card-icon svg{width:11px;height:11px}
       .discover-card-text{display:contents}
       .discover-card-label{font-size:inherit;font-weight:inherit;line-height:1}
+
+      /* Discover View Sections */
+      .discoverView {
+        margin-bottom: 24px;
+      }
+
+      .discoverSection {
+        margin-bottom: 32px;
+      }
+
+      .discoverSectionHeader {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      .discoverSectionTitle {
+        font-size: 22px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0;
+        flex: 0 0 auto;
+      }
+
+      .discoverSectionCount {
+        font-size: 14px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      .carouselNav {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+
+      .carouselBtn {
+        width: 36px;
+        height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s;
+        color: var(--ink);
+      }
+
+      .carouselBtn:hover:not(:disabled) {
+        background: var(--accent2);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .carouselBtn:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+      }
+
+      .carouselBtn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .discoverSectionCards {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scroll-snap-type: x proximity;
+        scroll-behavior: smooth;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(0,0,0,0.08) transparent;
+        padding-bottom: 8px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .discoverSectionCards {
+          scroll-behavior: auto;
+        }
+      }
+
+      .discoverSectionCards::-webkit-scrollbar {
+        height: 3px;
+      }
+
+      .discoverSectionCards::-webkit-scrollbar-thumb {
+        background: rgba(0,0,0,0.08);
+        border-radius: 2px;
+      }
+
+      .discoverSectionCards::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .discoverSectionCard {
+        flex: 0 0 280px;
+        max-width: 280px;
+        scroll-snap-align: start;
+      }
+
+      /* Reduce Discover card height by ~12% */
+      .discoverSectionCard .card {
+        min-height: 230px;
+      }
+
+      .discoverSectionCard .cardHeader {
+        padding: 10px 12px 8px 12px;
+      }
+
+      .discoverSectionCard .cardBody {
+        padding: 10px 12px;
+      }
+
+      .discoverSectionCard .cardProductName {
+        margin-bottom: 4px;
+      }
+
+      .discoverSectionCard .desc {
+        margin-top: 0;
+      }
+
+      /* Hide Featured badge within Featured section */
+      /* Hide Featured badge within Featured section */
+      .discoverSection[data-tag="featured"] .badge.featured {
+        display: none;
+      }
+
       .grid{
         display:grid;
         grid-template-columns:repeat(4,minmax(0,1fr));
@@ -2242,7 +2543,8 @@
 
       /* Instant Filter Pills */
       .instant-filters {
-        margin: 16px 0 8px 0;
+        margin: 0 auto 12px;
+        max-width: 1600px;
         display: flex;
         gap: 8px;
         align-items: center;

@@ -21,7 +21,10 @@
 // Increment this when cached Discovery payload semantics or dependencies change
 // (e.g., changes to filter detection, record normalization, facet structure, or bundle shape)
 // to intentionally invalidate existing cache entries.
-const DISCOVERY_CACHE_SCHEMA_VERSION = 3;
+// Version 4: Added publishStateTags array to record model for Discover view section support
+// Version 5: Changed publishStateTags facet map to use lowercase keys for case-insensitive grouping
+// Version 6: UX refinement - removed 8-record limit per section, all records now returned in Discover sections
+const DISCOVERY_CACHE_SCHEMA_VERSION = 6;
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
@@ -128,7 +131,7 @@ function getDiscoveryBootstrap() {
   const sh = getMasterSheet_();
   consumeDiscoveryDirty_(); // Consume DISCOVERY_DIRTY before cache lookups
   const versionKey = getDiscoverySheetVersion_(sh);
-  const cacheKey = "bootstrap:" + versionKey;
+  const cacheKey = "bootstrap:v" + DISCOVERY_CACHE_SCHEMA_VERSION + ":" + versionKey;
 
   let dataPayload = getScriptCacheJson_(cacheKey);
   let expiresAt;
@@ -210,6 +213,103 @@ function getDiscoveryBootstrap() {
 
 function listDiscoveryPage(params) {
   return listDiscoveryPage_(params || {});
+}
+
+function getDiscoverSections() {
+  const sh = getMasterSheet_();
+  consumeDiscoveryDirty_();
+  const versionKey = getDiscoverySheetVersion_(sh);
+  const cacheKey = "discover-sections:v" + DISCOVERY_CACHE_SCHEMA_VERSION + ":" + versionKey;
+
+  let cached = getScriptCacheJson_(cacheKey);
+
+  // Reject expired cached payloads
+  if (cached && (!cached.expiresAt || typeof cached.expiresAt !== 'number' || Date.now() > cached.expiresAt)) {
+    cached = null;
+  }
+
+  if (cached) return cached;
+
+  const bundle = getDiscoveryIndexBundle_();
+  const recordMap = bundle.recordMap || {};
+  const facetMap = (bundle.facetMaps && bundle.facetMaps.publishStateTags) || {};
+
+  // Build sections from facet map
+  // Facet keys are lowercase for case-insensitive grouping
+  // Display labels come from first record's publishStateTags (preserves original capitalization)
+  const sections = [];
+  const displayLabelOverrides = {
+    'latest': 'Recently Added'
+  };
+
+  for (const facetKey in facetMap) {
+    if (!facetMap.hasOwnProperty(facetKey)) continue;
+
+    const recordIds = facetMap[facetKey] || [];
+    const records = [];
+
+    // Get display label from first record's publishStateTags
+    // Load all records in section (no 8-record limit - carousel handles overflow)
+    let displayLabel = null;
+    for (let i = 0; i < recordIds.length; i++) {
+      const record = recordMap[String(recordIds[i])];
+      if (record && record.isDiscoverable) {
+        // Find matching tag from record for display capitalization
+        if (!displayLabel && record.publishStateTags) {
+          for (let t = 0; t < record.publishStateTags.length; t++) {
+            if (normalizeText_(record.publishStateTags[t]).toLowerCase() === facetKey) {
+              displayLabel = record.publishStateTags[t];
+              break;
+            }
+          }
+        }
+        records.push(stripDiscoveryInternalFields_(record));
+      }
+    }
+
+    if (records.length > 0) {
+      // Use override if exists, otherwise first-seen capitalization
+      const finalLabel = displayLabelOverrides[facetKey] || displayLabel || facetKey;
+
+      // Sort Latest section by sortTs descending (newest first)
+      // sortTs is STATUS_PUBLISHED_TS || STATUS_RECEIVED_TS - reliable publication timestamp
+      if (facetKey === 'latest') {
+        records.sort((a, b) => {
+          // Parse as Date for numeric comparison
+          const aDate = a.sortTs ? new Date(a.sortTs).getTime() : 0;
+          const bDate = b.sortTs ? new Date(b.sortTs).getTime() : 0;
+          return bDate - aDate; // Descending: newest first
+        });
+      }
+
+      sections.push({
+        tag: facetKey, // lowercase for filtering
+        displayLabel: finalLabel,
+        totalCount: recordIds.length,
+        records: records
+      });
+    }
+  }
+
+  // Sort sections: featured first, latest second, others alphabetically (lowercase comparison)
+  sections.sort((a, b) => {
+    if (a.tag === 'featured') return -1;
+    if (b.tag === 'featured') return 1;
+    if (a.tag === 'latest') return -1;
+    if (b.tag === 'latest') return 1;
+    return a.tag.localeCompare(b.tag);
+  });
+
+  const result = {
+    sections: sections,
+    expiresAt: bundle.expiresAt
+  };
+
+  const remainingMs = bundle.expiresAt - Date.now();
+  const ttl = Math.max(1, Math.floor(remainingMs / 1000));
+  putScriptCacheJson_(cacheKey, result, ttl);
+
+  return result;
 }
 
 function getDiscoveryRecord(recordId) {
@@ -676,6 +776,7 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   const salesTactics = normalized.salesTactics;
   const creatorNames = normalized.creatorNames;
   const formats = normalized.formats;
+  const publishStates = normalized.publishStates;
   const page = normalized.page;
   const pageSize = normalized.pageSize;
 
@@ -692,6 +793,7 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.salesTactics, salesTactics));
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.creatorNames, creatorNames));
   candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.formats, formats));
+  candidateIds = intersectCandidateIds_(candidateIds, getFacetRecordIds_(facetMaps.publishStateTags, publishStates, true));
 
   if (q) {
     const searchCandidateIds = getSearchCandidateIds_(searchIndex, normalized);
@@ -751,11 +853,12 @@ function buildDiscoveryListResultFromBundle_(bundle, normalized) {
   };
 }
 
-function getFacetRecordIds_(facetMap, selectedValues) {
+function getFacetRecordIds_(facetMap, selectedValues, caseInsensitive) {
   if (!selectedValues || !selectedValues.length) return null;
   const merged = new Set();
   for (let i = 0; i < selectedValues.length; i++) {
-    const key = normalizeText_(selectedValues[i]);
+    const normalized = normalizeText_(selectedValues[i]);
+    const key = caseInsensitive ? normalized.toLowerCase() : normalized;
     const ids = facetMap && facetMap[key] ? facetMap[key] : [];
     for (let j = 0; j < ids.length; j++) merged.add(String(ids[j]));
   }
@@ -938,6 +1041,8 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
     new Date()
   );
 
+  const publishStateTags = parsePublishStateTags_(publishStates);
+
   const searchText = [
     title,
     combinedProducts,
@@ -991,6 +1096,7 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
     sortTs,
     title,
     discoverStatus,
+    publishStateTags,
     isDiscoverable,
     isReadyToUse,
 
@@ -1149,6 +1255,7 @@ function getDiscoveryIndexBundle_(options) {
     salesTactics: {},
     creatorNames: {},
     formats: {},
+    publishStateTags: {},
   };
   const searchIndex = {
     terms: {},
@@ -1173,6 +1280,13 @@ function getDiscoveryIndexBundle_(options) {
     addRecordToFacetMap_(facetMaps.salesTactics, item.salesTactic, recordId);
     addRecordToFacetMap_(facetMaps.creatorNames, item.creatorNameClean, recordId);
     addRecordToFacetMap_(facetMaps.formats, item.format, recordId);
+
+    // Add each publishStateTag separately to the facet map (case-insensitive)
+    const publishStateTags = item.publishStateTags || [];
+    for (let t = 0; t < publishStateTags.length; t++) {
+      addPublishStateTagToFacetMap_(facetMaps.publishStateTags, publishStateTags[t], recordId);
+    }
+
     addRecordToSearchIndex_(searchIndex, item, recordId);
   }
 
@@ -1209,6 +1323,13 @@ function getDiscoveryIndexBundle_(options) {
       addRecordToFacetMap_(facetMaps.salesTactics, ytItem.salesTactic, ytRecordId);
       addRecordToFacetMap_(facetMaps.creatorNames, ytItem.creatorNameClean, ytRecordId);
       addRecordToFacetMap_(facetMaps.formats, ytItem.format, ytRecordId);
+
+      // Add each publishStateTag separately to the facet map (YouTube records - case-insensitive)
+      var ytPublishStateTags = ytItem.publishStateTags || [];
+      for (var yt_t = 0; yt_t < ytPublishStateTags.length; yt_t++) {
+        addPublishStateTagToFacetMap_(facetMaps.publishStateTags, ytPublishStateTags[yt_t], ytRecordId);
+      }
+
       addRecordToSearchIndex_(searchIndex, ytItem, ytRecordId);
     }
   }
@@ -1248,6 +1369,15 @@ function getDiscoveryIndexBundle_(options) {
 function addRecordToFacetMap_(facetMap, rawValue, recordId) {
   const key = normalizeText_(rawValue);
   if (!key || !recordId) return;
+  if (!facetMap[key]) facetMap[key] = [];
+  facetMap[key].push(String(recordId));
+}
+
+function addPublishStateTagToFacetMap_(facetMap, tag, recordId) {
+  // Case-insensitive grouping for publishStateTags
+  const normalized = normalizeText_(tag);
+  if (!normalized || !recordId) return;
+  const key = normalized.toLowerCase();
   if (!facetMap[key]) facetMap[key] = [];
   facetMap[key].push(String(recordId));
 }
@@ -1542,6 +1672,7 @@ function normalizeDiscoveryParams_(params) {
     salesTactics: normalizeArray_(params.salesTactics).sort(),
     creatorNames: normalizeArray_(params.creatorNames).sort(),
     formats: normalizeArray_(params.formats).sort(),
+    publishStates: normalizeArray_(params.publishStates).sort(),
     page: Math.max(1, Number(params.page || 1)),
     pageSize: Math.max(1, Number(params.pageSize || DISCOVERY_WEBAPP_CONFIG.PAGE_SIZE)),
   };
@@ -1694,6 +1825,43 @@ function getDiscoverySortPriority_(discoverStatus) {
   };
   return order[discoverStatus] || 99;
 }
+
+function parsePublishStateTags_(publishStates) {
+  if (!publishStates) return [];
+
+  const normalized = normalizeText_(publishStates);
+  if (!normalized) return [];
+
+  // Split by comma and trim each tag
+  const tags = normalized
+    .split(',')
+    .map(tag => tag.trim())
+    .filter(tag => tag.length > 0);
+
+  // Case-insensitive deduplication with canonical display labels
+  const canonicalMap = {
+    'featured': 'Featured',
+    'latest': 'Latest'
+  };
+
+  const seen = new Map(); // lowercase -> canonical form
+  const unique = [];
+
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    const lowerTag = tag.toLowerCase();
+
+    if (!seen.has(lowerTag)) {
+      // Use canonical form if known, otherwise preserve original capitalization
+      const canonical = canonicalMap[lowerTag] || tag;
+      seen.set(lowerTag, canonical);
+      unique.push(canonical);
+    }
+  }
+
+  return unique;
+}
+
 function computeDiscoverStatus_(
   status,
   publishStates,
