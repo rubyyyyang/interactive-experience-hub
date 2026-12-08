@@ -50,7 +50,7 @@ Centralized creator lifecycle email notifications for Interactive Demo submissio
 
 **DiscoveryWebApp.js**
 
-Server-side Discovery web app logic for search, filtering, pagination, and sharing.
+Server-side Discovery web app logic for search, filtering, pagination, record retrieval, Discover View sections, and Placement_Registry integration. Includes cache management, filter options, and placement association logic.
 
 **discovery.html**
 
@@ -58,7 +58,7 @@ Discovery web app HTML template.
 
 **discovery_js.html**
 
-Discovery web app client-side JavaScript.
+Discovery web app client-side JavaScript for Discover View, Browse Catalog, detail drawer, and placement display.
 
 **discovery_css.html**
 

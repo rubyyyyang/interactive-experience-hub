@@ -142,65 +142,6 @@
 
 **Implementation**: `getLaunchButtonLabel()` function with hostname validation
 
----
-
-## Conflicting or Unresolved Decisions
-
-### Live Search vs Manual Apply
-
-**Original Requirement (SRC-01)**: Live autocomplete search with progressive refinement  
-**Implemented Solution**: Manual Apply workflow (approved November 23, 2026)  
-**Status**: ✅ Superseded by Package 3A product decision
-
-**Implications**:
-- Original design expected real-time result updates as user types
-- Current design requires explicit Apply action
-- No clear record of decision-making process or stakeholder approval
-
-**Recommendation**: Document decision rationale if known, or mark as implementation-driven choice
-
-### Discover View Default
-
-**Decision**: Browse Catalog as default  
-**Alternative**: Discover as default  
-**Status**: ⚠️ No documented rationale
-
-**Questions**:
-- Was this a product decision or implementation choice?
-- Were user personas or use cases considered?
-- Should this be A/B tested or made configurable?
-
-**Recommendation**: Clarify decision authority and document rationale
-
-### Section Card Limit Configuration
-
-**Current**: Hard-coded 8 cards per section  
-**Alternative**: Configurable limit or "Load more" pagination  
-**Status**: ⚠️ No documented decision process
-
-**Trade-offs**:
-- **Fixed limit**: Simpler implementation, predictable performance, may hide content
-- **Configurable**: More flexible, adds complexity, may impact performance
-- **Load more**: Better for content discovery, more complex UX
-
-**Recommendation**: Consider making configurable in future if usage data supports it
-
-### View All Behavior (Package 5A)
-
-**Decision**: View all clears search text and all unrelated filters, applies selected section tag, switches to Browse Catalog  
-**Rationale**: Shows complete section contents without confusion from other active filters  
-**Status**: ✅ Confirmed
-
-**Behavior**:
-- Clears search text
-- Clears all filters except the selected section tag
-- Applies publishStates filter with selected tag
-- Switches from Discover to Browse Catalog view
-- Shows complete section results
-
-**Alternative Considered**: Preserve search and filters (show filtered subset of section)  
-**Decision**: Complete section view provides clearer user experience
-
 ### YouTube Record ID Format
 
 **Decision**: Use "yt-{rowNumber}" format for YouTube records  
@@ -210,17 +151,6 @@
 **Note**: This is both a product decision (ID format visible in URLs) and architecture decision (data model)
 
 ---
-
-### Appears In vs Publish States (Package 5A)
-
-**Decision**: "Appears in" is a separate future feature from "Publish states"  
-**Status**: ⚠️ Deferred
-
-**Publish States**: Comma-separated tags for section organization (Featured, Latest, custom tags)  
-**Appears In** (DRW-04): Manually maintained multi-select field showing where demo was used  
-**Distinction**: Publish states are curatorial/editorial; Appears in tracks actual usage context
-
-**Future Implementation**: Manual multi-select field, separate from automated section tagging
 
 ## Implementation-Derived Assumptions
 
