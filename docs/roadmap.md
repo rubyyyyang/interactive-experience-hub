@@ -1,7 +1,7 @@
 # Interactive Experience Hub: Development Roadmap
 
-**Last Updated**: 2026-12-02  
-**Status**: Package 5A ready for PR review, Packages 1-4 merged to main
+**Last Updated**: 2026-12-08  
+**Status**: Package 5A merged, Package 5B ready for final review
 
 ---
 
@@ -16,7 +16,8 @@
 | Package 3A: Filter UI & Browse | ✅ Merged | main | #11 | ✅ 2026-11-24 | Unknown | Unknown | VERIFICATION_REPORT.md, DEPLOY_TO_DEV.md (incomplete) |
 | Package 3B: Compact Cards & Drawer | ✅ Merged | main | #12 | ✅ 2026-11-30 | ⚠️ Blocked | Unknown | PR #12 body warns "Do NOT deploy until manual verification complete" |
 | Package 4: Performance Caching | ✅ Merged | main | #14 | ✅ 2026-12-01 | ✅ Complete | Unknown | PR #14 body documents complete DEV verification |
-| Package 5A: Discover View, Catalog UX, Loading | 🔄 PR Review | feature/package-5a-discover | Pending | ❌ No | 🔄 In Progress | No | 191 automated tests passing, DEV deployed (9d21619) |
+| Package 5A: Discover View, Catalog UX, Loading | ✅ Merged | main | #15 | ✅ 2026-12-08 | ✅ Complete | Unknown | 257 automated tests passing, DEV verified |
+| Package 5B: Appears in - Placement Registry | 🔄 PR Review | feature/package-5b-appears-in-clean | #16 | ❌ No | ✅ Complete | No | 270 automated tests passing, DEV verified |
 
 ---
 
@@ -82,7 +83,7 @@ Package 1 (Content Type Foundation)
 | DRW-01 | Compact hero and hierarchy | Package 3B: Summary-first drawer | PR #12 | Pending Reconciliation |
 | DRW-02 | Primary and secondary actions | Package 3B: CTA + Save/Copy/Selection | PR #12 | Pending Reconciliation |
 | DRW-03 | About this experience | Package 3B: About section | PR #12 | Pending Reconciliation |
-| DRW-04 | What was demo used in / Appears in | Deferred - Separate from Publish states | None | Future manual multi-select field |
+| DRW-04 | What was demo used in / Appears in | Package 5B: Placement_Registry integration | PR #16 | V1 Implemented - explicit Request_IDs only |
 | DRW-05 | Condensed technical metadata | Package 3B: Collapsible metadata | PR #12 | Pending Reconciliation |
 | DRW-06 | Related content / More like this | Deferred | None | Out of scope |
 | SAVE-01 | Saved Demos experience | Baseline | Pre-package baseline | Pending Reconciliation |
@@ -109,13 +110,15 @@ Package 1 (Content Type Foundation)
 - Metadata ingestion pipeline for Video Demo
 - UI/UX redesign beyond scoped packages
 
-### From Package 5A
+### From Package 5A/5B
 - Repository schema changes
-- "Appears in" and "More like this" features
+- "More like this" related content feature
 - Event and Topic filters in Discover view
 - Content type reclassification
 - Stable ID migration
-- Additional performance optimization beyond cache improvements
+- KIOSK_ALL placement expansion (Package 5C)
+- URL_MATCH auto-association (Package 5D)
+- Historical event participation tracking
 
 ---
 

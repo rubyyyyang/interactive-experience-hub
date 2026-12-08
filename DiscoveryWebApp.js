@@ -24,10 +24,14 @@
 // Version 4: Added publishStateTags array to record model for Discover view section support
 // Version 5: Changed publishStateTags facet map to use lowercase keys for case-insensitive grouping
 // Version 6: UX refinement - removed 8-record limit per section, all records now returned in Discover sections
-const DISCOVERY_CACHE_SCHEMA_VERSION = 6;
+// Version 7: Added placements array to record model from Placement_Registry integration (Package 5B)
+// Version 8: Fixed YouTube record placement leakage, enforced Request_Master-only associations
+const DISCOVERY_CACHE_SCHEMA_VERSION = 8;
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
+  YOUTUBE_SHEET: "YouTube_Responses",
+  PLACEMENT_REGISTRY_SHEET: "Placement_Registry",
   HEADER_ROW: 1,
   EDITORS_PROP_KEY: "EDITORS",
   PAGE_SIZE: 20,
@@ -329,7 +333,8 @@ function getDiscoveryRecord(recordId) {
 
     const ytHeaderMap = getHeaderMapFromSheet(ytSheet, 1);
     const row = ytSheet.getRange(ytRowNumber, 1, 1, ytSheet.getLastColumn()).getValues()[0];
-    const ytItem = buildDiscoveryRecordFromRow_(row, ytRowNumber, ytHeaderMap, { linkOverrides: {} });
+    // YouTube records do NOT receive placementMap - pass null to ensure empty placements
+    const ytItem = buildDiscoveryRecordFromRow_(row, ytRowNumber, ytHeaderMap, { linkOverrides: {} }, null);
     ytItem.recordId = id;
 
     // For YouTube records, fall back to creation link as production link if needed
@@ -375,8 +380,11 @@ function getDiscoveryRecord(recordId) {
     throw new Error("Record not found.");
   }
 
+  // Build placement map only for Request_Master records
+  const placementMap = buildPlacementMap_({ spreadsheet: SpreadsheetApp.getActiveSpreadsheet() });
+
   const row = sh.getRange(rowNumber, 1, 1, sh.getLastColumn()).getValues()[0];
-  const item = buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sh);
+  const item = buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sh, placementMap);
 
   // Only return discoverable records - prevents access to unpublished/retired content
   if (!item.isDiscoverable) {
@@ -949,7 +957,7 @@ function combineUniqueTopics_(primaryTopic, relatedTopics) {
 
   return merged.join(", ");
 }
-function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkContext) {
+function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkContext, placementMap) {
   const get = (name) => {
     const idx = headerMap[name];
     return idx == null ? "" : normalizeValueForUi_(row[idx]);
@@ -1090,6 +1098,10 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
   const sortPriority = getDiscoverySortPriority_(discoverStatus);
   const sortTs = get(COL.STATUS_PUBLISHED_TS) || get(COL.STATUS_RECEIVED_TS) || '';
 
+  // Look up placements for this demo (Package 5B)
+  // Only for Request_Master records with valid Number field
+  const placements = (placementMap && itemNumber) ? (placementMap[String(itemNumber)] || []) : [];
+
   return {
     recordId: String(rowNumber),
     number: itemNumber,
@@ -1097,6 +1109,7 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
     title,
     discoverStatus,
     publishStateTags,
+    placements,
     isDiscoverable,
     isReadyToUse,
 
@@ -1233,6 +1246,9 @@ function getDiscoveryIndexBundle_(options) {
   const data = range.getDisplayValues();
   const linkOverridesByRow = getDiscoveryLinkOverridesForRange_(range, headerMap, data);
 
+  // Build placement map from Placement_Registry (Package 5B)
+  const placementMap = buildPlacementMap_({ spreadsheet: SpreadsheetApp.getActiveSpreadsheet() });
+
   var statusColIdx = headerMap[ENHANCED_CONFIG.COLUMNS.STATUS];
   var validRowSet = null;
   if (statusColIdx !== undefined && statusColIdx !== null) {
@@ -1267,7 +1283,7 @@ function getDiscoveryIndexBundle_(options) {
     const rowNumber = DISCOVERY_WEBAPP_CONFIG.HEADER_ROW + 1 + i;
     const item = buildDiscoveryRecordFromRow_(data[i], rowNumber, headerMap, {
       linkOverrides: linkOverridesByRow[i] || {},
-    });
+    }, placementMap);
     if (!item.isDiscoverable) continue;
 
     index.push(item);
@@ -1304,7 +1320,8 @@ function getDiscoveryIndexBundle_(options) {
         if (ytStatus !== "published" && ytStatus !== "demo published" && ytStatus !== "demo reviewed") continue;
       }
       var ytRowNumber = 2 + yi;
-      var ytItem = buildDiscoveryRecordFromRow_(ytData[yi], ytRowNumber, ytHeaderMap, { linkOverrides: {} });
+      // YouTube records do NOT receive placementMap - pass null to ensure empty placements
+      var ytItem = buildDiscoveryRecordFromRow_(ytData[yi], ytRowNumber, ytHeaderMap, { linkOverrides: {} }, null);
       if (!ytItem.productionLink && ytItem.creationLink) {
         ytItem.productionLink = ytItem.creationLink;
         ytItem.isReadyToUse = true;
@@ -1386,11 +1403,16 @@ function getDiscoverySheetVersion_(sheet) {
   const props = PropertiesService.getDocumentProperties();
   const version = props.getProperty("DISCOVERY_DATA_VERSION") || "1";
   var ytRows = 0;
+  var placementRows = 0;
   try {
-    var yt = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("YouTube_Responses");
+    var yt = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DISCOVERY_WEBAPP_CONFIG.YOUTUBE_SHEET);
     if (yt) ytRows = yt.getLastRow();
   } catch (_) {}
-  return [DISCOVERY_CACHE_SCHEMA_VERSION, sheet.getSheetId(), sheet.getLastRow(), sheet.getLastColumn(), version, ytRows].join(":");
+  try {
+    var placementSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DISCOVERY_WEBAPP_CONFIG.PLACEMENT_REGISTRY_SHEET);
+    if (placementSheet) placementRows = placementSheet.getLastRow();
+  } catch (_) {}
+  return [DISCOVERY_CACHE_SCHEMA_VERSION, sheet.getSheetId(), sheet.getLastRow(), sheet.getLastColumn(), version, ytRows, placementRows].join(":");
 }
 
 function bumpDiscoveryDataVersion_() {
@@ -1860,6 +1882,100 @@ function parsePublishStateTags_(publishStates) {
   }
 
   return unique;
+}
+
+/**
+ * Build placement lookup map from Placement_Registry sheet
+ * Maps Request_Master Number values to placement records
+ * @param {Object} options - { spreadsheet, bypassCache }
+ * @returns {Object} Map of demoNumber -> [placement objects]
+ */
+function buildPlacementMap_(options) {
+  options = options || {};
+  const ss = options.spreadsheet || SpreadsheetApp.getActiveSpreadsheet();
+
+  try {
+    const placementSheet = ss.getSheetByName(DISCOVERY_WEBAPP_CONFIG.PLACEMENT_REGISTRY_SHEET);
+
+    if (!placementSheet || placementSheet.getLastRow() <= 1) {
+      // Sheet doesn't exist or has only header - return empty map (graceful degradation)
+      return {};
+    }
+
+    const headerMap = getHeaderMapFromSheet(placementSheet, 1);
+    const lastRow = placementSheet.getLastRow();
+    const lastCol = placementSheet.getLastColumn();
+    const data = placementSheet.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+
+    const map = {}; // { demoNumber: [placement objects] }
+    const seenPlacements = new Set(); // Track Placement_ID to prevent duplicates
+
+    for (let i = 0; i < data.length; i++) {
+      const row = data[i];
+
+      // Extract fields safely
+      const placementId = normalizeText_(row[headerMap["Placement_ID"]] || "");
+      const requestIds = normalizeText_(row[headerMap["Request_IDs"]] || "");
+
+      // Skip if no Placement_ID or no Request_IDs
+      if (!placementId || !requestIds) continue;
+
+      // Skip if Request_IDs contains non-numeric values (URL_MATCH, MANUAL, etc.)
+      if (!/^\d+(\s*,\s*\d+)*$/.test(requestIds)) continue;
+
+      // Parse comma-separated Request_IDs
+      const ids = requestIds.split(",").map(function(id) {
+        return id.trim();
+      }).filter(function(id) {
+        return id.length > 0 && /^\d+$/.test(id);
+      });
+
+      if (ids.length === 0) continue;
+
+      // Build placement object (only fields needed for display)
+      const rawUrl = normalizeText_(row[headerMap["Destination_URL"]] || "");
+      // Validate URL structure: reject placeholders, malformed URLs, missing hostnames
+      // Apps Script V8 runtime does not support URL constructor, use regex validation
+      let validUrl = "";
+      if (rawUrl && !rawUrl.match(/\[link removed\]/i) && rawUrl.match(/^https?:\/\//i)) {
+        // Regex pattern: protocol + hostname with TLD (domain.tld format minimum)
+        // Accepts: https://example.com, http://example.com/path, https://example.com?query, https://example.com#fragment
+        // Rejects: http://, https://, http:///, http://?query, http://#fragment, http://localhost
+        const hostnamePattern = /^https?:\/\/([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}/;
+        if (hostnamePattern.test(rawUrl)) {
+          validUrl = ensureHttps_(rawUrl);
+        }
+      }
+
+      const placement = {
+        placementId: placementId,
+        placementName: normalizeText_(row[headerMap["Placement_Name"]] || ""),
+        placementType: normalizeText_(row[headerMap["Placement_Type"]] || ""),
+        destinationUrl: validUrl
+      };
+
+      // Add placement to each referenced demo (deduplicate by Placement_ID per demo)
+      for (let j = 0; j < ids.length; j++) {
+        const demoNumber = ids[j];
+        const dedupeKey = demoNumber + ":" + placementId;
+
+        if (seenPlacements.has(dedupeKey)) continue; // Skip duplicate
+        seenPlacements.add(dedupeKey);
+
+        if (!map[demoNumber]) {
+          map[demoNumber] = [];
+        }
+        map[demoNumber].push(placement);
+      }
+    }
+
+    return map;
+
+  } catch (err) {
+    // Log error but don't break discovery if Placement_Registry has issues
+    console.error("Error building placement map:", err);
+    return {};
+  }
 }
 
 function computeDiscoverStatus_(

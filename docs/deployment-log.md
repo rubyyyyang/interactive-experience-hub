@@ -1,6 +1,6 @@
 # Interactive Experience Hub: Deployment Log
 
-**Last Updated**: 2026-12-01  
+**Last Updated**: 2026-12-08  
 **Purpose**: Track Apps Script deployments to DEV and Production environments
 
 ---
@@ -34,6 +34,71 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 ---
 
 ## Deployment History
+
+### Package 5B: Appears in - Placement Registry Integration
+
+**Git Status**:
+- Merged: ⏸️ Pending (PR #16, feature/package-5b-appears-in-clean)
+- Branch: feature/package-5b-appears-in-clean (based on main with merged Package 5A)
+
+**DEV Deployment**:
+- Status: ✅ Deployed and Verified
+- Deployed: 2026-12-08 22:01 PST
+- Commit: f2d03ec (from original feature/package-5b-appears-in worktree)
+- Verifier: User acceptance
+- Worktree: /Users/rubyyang/Arcade Finder/.claude/worktrees/package-5b-appears-in
+
+**DEV Verification Results**:
+- ✅ 5 demos with placements rendering correctly (Demo #358, #351, #245, #207, #179)
+- ✅ "Appears in" section displays after "About this experience"
+- ✅ Placement links clickable, type badges display
+- ✅ YouTube records show no placements (no Number collision)
+- ✅ Cache invalidation on Placement_Registry edits verified
+- ✅ Apps Script V8 compatible (URL validation without URL constructor)
+- ✅ All 270 tests passing (262 baseline + 8 Package 5B)
+
+**Production Deployment**:
+- Status: ⏸️ Blocked - Awaiting Publish states tag finalization from Rohan
+- Note: DEV deployment verified, Production release pending product confirmation
+
+**Cache Schema Version**: 8 (DISCOVERY_CACHE_SCHEMA_VERSION)
+- Incremented from 7 to invalidate Package 5A client caches
+- Bootstrap cache v2, Discover cache v2
+
+---
+
+### Package 5A: Discover View, Catalog UX, Loading Improvements
+
+**Git Status**:
+- Merged: ✅ 2026-12-08 (PR #15, commit ff12452)
+- Branch: main
+
+**DEV Deployment**:
+- Status: ✅ Deployed and Verified (combined with Package 5B)
+- Deployed: 2026-12-08 22:01 PST
+- Commit: Included in Package 5B deployment (f2d03ec based on Package 5A)
+- Verifier: User acceptance
+- Note: Package 5A and 5B validated together in single DEV deployment
+
+**DEV Verification Results**:
+- ✅ Discover view as default (section-based browsing)
+- ✅ Discover sections render: Featured, Recently Added, custom tags
+- ✅ View all → Browse Catalog with tag filter applied
+- ✅ View switching (Discover ↔ Browse Catalog)
+- ✅ Browser history navigation works correctly
+- ✅ No section card limit (all tagged demos displayed)
+- ✅ Case-insensitive tag matching
+- ✅ All 257 tests passing (Package 5A baseline)
+
+**Production Deployment**:
+- Status: ⏸️ Blocked - Same as Package 5B (awaiting Publish states finalization)
+
+**Cache Schema Version**: 6 → 7 (then 7 → 8 in Package 5B)
+- Added publishStateTags array to record model
+- Changed publishStateTags facet map to lowercase keys
+- Removed 8-record section limit
+
+---
 
 ### Package 4: Discovery Performance (Strategy B Caching)
 

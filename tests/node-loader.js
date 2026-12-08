@@ -29,6 +29,7 @@ function loadAppsScriptFile(filePath) {
       if (typeof computeIsReadyToUse_ !== 'undefined') exported.computeIsReadyToUse_ = computeIsReadyToUse_;
       if (typeof computeIsDiscoverable_ !== 'undefined') exported.computeIsDiscoverable_ = computeIsDiscoverable_;
       if (typeof parsePublishStateTags_ !== 'undefined') exported.parsePublishStateTags_ = parsePublishStateTags_;
+      if (typeof buildPlacementMap_ !== 'undefined') exported.buildPlacementMap_ = buildPlacementMap_;
       if (typeof ENHANCED_CONFIG !== 'undefined') exported.ENHANCED_CONFIG = ENHANCED_CONFIG;
       if (typeof DISCOVERY_SEARCH_SYNONYMS !== 'undefined') exported.DISCOVERY_SEARCH_SYNONYMS = DISCOVERY_SEARCH_SYNONYMS;
       if (typeof DISCOVERY_WEBAPP_CONFIG !== 'undefined') exported.DISCOVERY_WEBAPP_CONFIG = DISCOVERY_WEBAPP_CONFIG;
