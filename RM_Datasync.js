@@ -414,6 +414,7 @@ function extractArcadeId(link) {
     const patterns = [
       /\/arcade\/([A-Za-z0-9_-]+)/i,
       /\/experience\/([A-Za-z0-9_-]+)/i,
+      /\/share\/videos\/([A-Za-z0-9_-]+)/i,  // AI Video specific before generic share
       /\/share\/([A-Za-z0-9_-]+)/i,
       /[?&]id=([A-Za-z0-9_-]+)/i,
       /[?&]arcadeId=([A-Za-z0-9_-]+)/i,
