@@ -839,8 +839,8 @@ function classifyRow_(row, headerMap, seenNumbers, referenceDate) {
     return makeSkipResult_('Note = Delete row');
   }
 
-  var contentType = String(safeGetByName(row, headerMap, ENHANCED_CONFIG.COLUMNS.CONTENT_TYPE) || '').trim();
-  if (contentType === 'AI Video') {
+  var assetType = String(safeGetByName(row, headerMap, ENHANCED_CONFIG.COLUMNS.ASSET_TYPE) || '').trim();
+  if (assetType === 'AI Video') {
     return makeSkipResult_('AI Video not applicable to Interactive Demo performance framework');
   }
 

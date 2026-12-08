@@ -91,35 +91,38 @@ function testClassifyRow_AIVideoExclusion() {
   Logger.log('');
   Logger.log('=== Safeguard 3: AI Video Performance Exclusion ===');
 
-  // Mock header map
+  // Mock header map with realistic schema
   var headerMap = {};
-  headerMap[ENHANCED_CONFIG.COLUMNS.CONTENT_TYPE] = 0;
-  headerMap[ENHANCED_CONFIG.COLUMNS.NOTE] = 1;
-  headerMap[ENHANCED_CONFIG.COLUMNS.STATUS] = 2;
-  headerMap[ENHANCED_CONFIG.COLUMNS.NUMBER] = 3;
-  headerMap[PERF_METRIC_COLUMNS.METRICS_MAPPING_STATUS] = 4;
-  headerMap[PERF_METRIC_COLUMNS.ACTIVE_MONTHS] = 5;
-  headerMap[PERF_METRIC_COLUMNS.TOTAL_PLAYERS] = 6;
-  headerMap[PERF_METRIC_COLUMNS.COMPLETIONS] = 7;
-  headerMap[PERF_METRIC_COLUMNS.COMPLETION_RATE] = 8;
-  headerMap[PERF_METRIC_COLUMNS.MT_OPP_VALUE] = 9;
-  headerMap[PERF_METRIC_COLUMNS.MT_WON_VALUE] = 10;
+  headerMap[ENHANCED_CONFIG.COLUMNS.ASSET_TYPE] = 0;
+  headerMap[ENHANCED_CONFIG.COLUMNS.CONTENT_TYPE] = 1;
+  headerMap[ENHANCED_CONFIG.COLUMNS.NOTE] = 2;
+  headerMap[ENHANCED_CONFIG.COLUMNS.STATUS] = 3;
+  headerMap[ENHANCED_CONFIG.COLUMNS.NUMBER] = 4;
+  headerMap[PERF_METRIC_COLUMNS.METRICS_MAPPING_STATUS] = 5;
+  headerMap[PERF_METRIC_COLUMNS.ACTIVE_MONTHS] = 6;
+  headerMap[PERF_METRIC_COLUMNS.TOTAL_PLAYERS] = 7;
+  headerMap[PERF_METRIC_COLUMNS.COMPLETIONS] = 8;
+  headerMap[PERF_METRIC_COLUMNS.COMPLETION_RATE] = 9;
+  headerMap[PERF_METRIC_COLUMNS.MT_OPP_VALUE] = 10;
+  headerMap[PERF_METRIC_COLUMNS.MT_WON_VALUE] = 11;
 
   var seenNumbers = {};
   var referenceDate = new Date(2026, 6, 0);
 
-  // Test AI Video is skipped
-  var aiVideoRow = new Array(11).fill('');
+  // Test AI Video is skipped (realistic: Asset Type = AI Video, Content Type = Business Intro)
+  var aiVideoRow = new Array(12).fill('');
   aiVideoRow[0] = 'AI Video';
-  aiVideoRow[2] = ENHANCED_CONFIG.STATUS.DEMO_PUBLISHED;
-  aiVideoRow[3] = '123';
-  aiVideoRow[4] = 'Valid mapping';
-  aiVideoRow[5] = 6;
-  aiVideoRow[6] = 100;
-  aiVideoRow[7] = 50;
-  aiVideoRow[8] = 0.50;
-  aiVideoRow[9] = 50000;
-  aiVideoRow[10] = 10000;
+  aiVideoRow[1] = 'Business Intro';
+  aiVideoRow[2] = '';
+  aiVideoRow[3] = ENHANCED_CONFIG.STATUS.DEMO_PUBLISHED;
+  aiVideoRow[4] = '123';
+  aiVideoRow[5] = 'Valid mapping';
+  aiVideoRow[6] = 6;
+  aiVideoRow[7] = 100;
+  aiVideoRow[8] = 50;
+  aiVideoRow[9] = 0.50;
+  aiVideoRow[10] = 50000;
+  aiVideoRow[11] = 10000;
 
   var aiResult = classifyRow_(aiVideoRow, headerMap, seenNumbers, referenceDate);
   assert('AI Video: outcome is skipped',
@@ -132,18 +135,20 @@ function testClassifyRow_AIVideoExclusion() {
     aiResult.result.indexOf('not applicable') !== -1,
     true);
 
-  // Test Interactive Demo is processed normally
-  var interactiveDemoRow = new Array(11).fill('');
+  // Test Interactive Demo is processed normally (realistic: Asset Type = Interactive Demo, Content Type = Technical Walkthrough)
+  var interactiveDemoRow = new Array(12).fill('');
   interactiveDemoRow[0] = 'Interactive Demo';
-  interactiveDemoRow[2] = ENHANCED_CONFIG.STATUS.DEMO_PUBLISHED;
-  interactiveDemoRow[3] = '456';
-  interactiveDemoRow[4] = 'Valid mapping';
-  interactiveDemoRow[5] = 6;
-  interactiveDemoRow[6] = 100;
-  interactiveDemoRow[7] = 50;
-  interactiveDemoRow[8] = 0.50;
-  interactiveDemoRow[9] = 50000;
-  interactiveDemoRow[10] = 10000;
+  interactiveDemoRow[1] = 'Technical Walkthrough';
+  interactiveDemoRow[2] = '';
+  interactiveDemoRow[3] = ENHANCED_CONFIG.STATUS.DEMO_PUBLISHED;
+  interactiveDemoRow[4] = '456';
+  interactiveDemoRow[5] = 'Valid mapping';
+  interactiveDemoRow[6] = 6;
+  interactiveDemoRow[7] = 100;
+  interactiveDemoRow[8] = 50;
+  interactiveDemoRow[9] = 0.50;
+  interactiveDemoRow[10] = 50000;
+  interactiveDemoRow[11] = 10000;
 
   var interactiveResult = classifyRow_(interactiveDemoRow, headerMap, seenNumbers, referenceDate);
   assert('Interactive Demo: outcome is processed',
@@ -156,21 +161,23 @@ function testClassifyRow_AIVideoExclusion() {
     interactiveResult.action.length > 0,
     true);
 
-  // Test blank Content Type is processed (backward compatibility)
-  var blankContentTypeRow = new Array(11).fill('');
-  blankContentTypeRow[0] = '';
-  blankContentTypeRow[2] = ENHANCED_CONFIG.STATUS.DEMO_PUBLISHED;
-  blankContentTypeRow[3] = '789';
-  blankContentTypeRow[4] = 'Valid mapping';
-  blankContentTypeRow[5] = 6;
-  blankContentTypeRow[6] = 100;
-  blankContentTypeRow[7] = 50;
-  blankContentTypeRow[8] = 0.50;
-  blankContentTypeRow[9] = 50000;
-  blankContentTypeRow[10] = 10000;
+  // Test blank Asset Type is processed (backward compatibility - legacy Interactive Demos)
+  var blankAssetTypeRow = new Array(12).fill('');
+  blankAssetTypeRow[0] = '';
+  blankAssetTypeRow[1] = 'Business Intro';
+  blankAssetTypeRow[2] = '';
+  blankAssetTypeRow[3] = ENHANCED_CONFIG.STATUS.DEMO_PUBLISHED;
+  blankAssetTypeRow[4] = '789';
+  blankAssetTypeRow[5] = 'Valid mapping';
+  blankAssetTypeRow[6] = 6;
+  blankAssetTypeRow[7] = 100;
+  blankAssetTypeRow[8] = 50;
+  blankAssetTypeRow[9] = 0.50;
+  blankAssetTypeRow[10] = 50000;
+  blankAssetTypeRow[11] = 10000;
 
-  var blankResult = classifyRow_(blankContentTypeRow, headerMap, seenNumbers, referenceDate);
-  assert('Blank Content Type: outcome is processed (backward compat)',
+  var blankResult = classifyRow_(blankAssetTypeRow, headerMap, seenNumbers, referenceDate);
+  assert('Blank Asset Type: outcome is processed (backward compat)',
     blankResult.outcome,
     'processed');
 

@@ -409,6 +409,11 @@ function syncAllTimeMetricsToRequestMaster() {
     );
   }
 
+  var masterAssetTypeCol = findAllTimeHeaderIndex_(
+    masterHeaders,
+    ['Asset Type']
+  );
+
   var outputColumnNumbers = ensureAllTimeOutputColumns_(
     masterSheet,
     headerRow,
@@ -435,6 +440,7 @@ function syncAllTimeMetricsToRequestMaster() {
   var unmatchedCount = 0;
   var blankRequestCount = 0;
   var blankMappingStatusCount = 0;
+  var aiVideoSkipCount = 0;
   var syncTimestamp = formatTimestamp(new Date());
 
   for (
@@ -457,6 +463,26 @@ function syncAllTimeMetricsToRequestMaster() {
       });
 
       continue;
+    }
+
+    // Skip AI Videos - they should not receive Interactive Demo metrics attribution
+    if (masterAssetTypeCol !== -1) {
+      var assetType = String(masterRow[masterAssetTypeCol] || '').trim();
+      if (assetType === 'AI Video') {
+        aiVideoSkipCount++;
+
+        Object.keys(outputValues).forEach(function(key) {
+          if (key === 'MAPPING_STATUS') {
+            outputValues[key].push([
+              'AI Video - not applicable to Interactive Demo metrics'
+            ]);
+          } else {
+            outputValues[key].push(['']);
+          }
+        });
+
+        continue;
+      }
     }
 
     var metrics =
@@ -550,6 +576,7 @@ function syncAllTimeMetricsToRequestMaster() {
     'Matched: ' + matchedCount +
     ', unmatched: ' + unmatchedCount +
     ', blank request rows skipped: ' + blankRequestCount +
+    ', AI Videos skipped: ' + aiVideoSkipCount +
     ', duplicate source request numbers: ' + duplicateCount +
     ', matched rows with blank mapping status: ' +
     blankMappingStatusCount
@@ -559,10 +586,12 @@ function syncAllTimeMetricsToRequestMaster() {
     'Matched ' + matchedCount +
     ' rows; ' + unmatchedCount +
     ' requests not found; ' +
+    aiVideoSkipCount +
+    ' AI Videos skipped; ' +
     blankMappingStatusCount +
     ' blank mapping statuses.',
     'All-time metrics sync',
-    8
+    10
   );
 }
 

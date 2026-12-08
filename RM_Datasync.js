@@ -1066,6 +1066,7 @@ function buildRequestMasterColumnMap() {
     [ENHANCED_CONFIG.COLUMNS.CREATOR_NAME]: "creator_name",
     [ENHANCED_CONFIG.COLUMNS.CREATOR_TEAM]: "creator_team",
 
+    [ENHANCED_CONFIG.COLUMNS.ASSET_TYPE]: "asset_type",
     [ENHANCED_CONFIG.COLUMNS.CONTENT_TYPE]: "content_type",
     [ENHANCED_CONFIG.COLUMNS.PRIORITY]: "priority",
     [ENHANCED_CONFIG.COLUMNS.PRODUCT]: "product",
