@@ -6,6 +6,12 @@ docs/**
 tests/**
 run_phase3d_tests.js
 test_runner_phase3d.js
+App.js
+App_html.html
+Code.js
+Databricks_Sync.js
+RH_Test_Phase1.js
+RM_VersionSync.js
 node_modules/**
 playwright/**
 playwright-report/**
