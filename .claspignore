@@ -4,6 +4,8 @@ AGENTS.md
 .superpowers/**
 docs/**
 tests/**
+run_phase3d_tests.js
+test_runner_phase3d.js
 node_modules/**
 playwright/**
 playwright-report/**
