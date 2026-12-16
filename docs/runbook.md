@@ -145,6 +145,89 @@ See [Creator Lifecycle Email Reference](creator-lifecycle-emails.md) for complet
 - If Drupal Page URL is added after Status is already Published, the `processDrupalPageUrlEdit` trigger reprocesses the workflow
 - Each email uses idempotency tracking to prevent duplicate sends
 
+### Notification concurrency protection
+
+A single lifecycle change can fire `handleSpreadsheetEdit` more than once at
+nearly the same time — for example a Production Link edit and a Status edit, or
+a Drupal Page URL edit and a Status edit. Two overlapping executions can each
+read an unset sent flag before either has posted and persisted its flag, which
+previously produced duplicate Slack messages and duplicate creator emails.
+
+Both notification channels now serialize their check-send-mark window with an
+Apps Script script lock:
+
+- **Slack** — `runSlackNotificationWithLock_` (`RM_Workflow.js`) wraps every
+  Slack lifecycle notification. Under the lock it re-reads the sent flag fresh
+  from the live cell, posts to Slack, marks the flag, and calls
+  `SpreadsheetApp.flush()` before releasing. Used by the Request Approved,
+  Demo Received, Demo Reviewed, Prod link, Published, Retired, and Closed
+  notifications.
+- **Creator email** — `dispatchCreatorLifecycleNotification`
+  (`RM_Creator_Lifecycle_Notifications.js`) acquires the same script lock,
+  re-reads the sent flag fresh from the live cell (not the pre-lock record
+  snapshot), sends the email, marks the flag, and flushes before releasing.
+
+Design rules:
+
+- The sent flag is always re-read **after** the lock is acquired, never from a
+  row snapshot loaded earlier.
+- The lock spans the sent-state check, the external send, and the successful
+  sent-state write; the write is flushed before the lock is released.
+- Locks are released in a `finally` block on success, skip, and exception.
+- A lock-acquisition timeout (`ENHANCED_CONFIG.LOCKS.NOTIFICATION_TIMEOUT_MS`,
+  30s) is logged and handled explicitly — it is **never** treated as a
+  successful send, and the other execution's lock is not released or stolen.
+- Slack and creator-email sent flags remain independent: an already-sent Slack
+  notification does not suppress an unsent eligible creator email.
+- Locking is scoped to the per-notification window only. The notification path
+  acquires no other locks, so no nested lock acquisition occurs.
+
+Limitations:
+
+- This does not provide exactly-once delivery across separate Apps Script
+  projects, nor across an external send that succeeds followed by a failed
+  spreadsheet write. If Slack/Gmail delivery succeeds but the sent-flag write
+  later fails, a subsequent run may resend. The protection prevents the
+  observed duplicate-delivery race within this project's trigger executions.
+
+Interaction with Version sync:
+
+- The notification lock is the **same** project-wide script lock used by
+  `onEdit_VersionSync` and `onChange_VersionCleanup` in `RM_Datasync.js`. A
+  single edit (e.g. a Production Link edit) fires both `handleSpreadsheetEdit`
+  and `onEdit_VersionSync`, so they can briefly compete for the lock.
+- Contention is normally harmless: the notification lock is held only for one
+  send (check → Slack/Gmail → mark → flush), typically a second or two, which
+  is well inside `onEdit_VersionSync`'s bounded 5s `tryLock` ceiling (cleanup
+  uses 10s). A version-sync run that wins the race re-reads the whole master
+  row and upserts/prunes all Version rows for that Number — it is idempotent,
+  so repeating it is safe.
+- **Recovery is not guaranteed to be automatic.** If `onEdit_VersionSync` does
+  lose the race, it skips that run. The skip is now **logged explicitly**
+  (`logError` tags `onEdit_VersionSync_lock` / `onChange_VersionCleanup_lock`)
+  so it is visible in Apps Script logs rather than silent. But there is no
+  scheduled reconciliation, and the skipped row only re-syncs if a *later
+  user edit* to a watched column for that row fires the trigger again. Note:
+  - `Status` is **not** in `VERSION_SYNC_CONFIG.WATCH_COLUMNS`, so a status
+    change alone does not trigger a re-sync.
+  - Status timestamps and auto-advanced fields written programmatically with
+    `setValue()` (e.g. by `processProdLinkEdit` / `stampStatusTimestamp`) do
+    **not** fire the edit trigger at all.
+  - Therefore a skipped Production Link sync can remain stale until a
+    subsequent manual watched-column edit on that row, or until a manual
+    reconciliation.
+- To recover a suspected-stale row deterministically, run the manual full
+  reconciliation `syncRequestMasterToVersionFull`, which rebuilds all Version
+  rows. No scheduled full-sync trigger is installed; reconciliation is
+  edit-driven plus manual.
+- **Operational guidance:** if `onEdit_VersionSync_lock` /
+  `onChange_VersionCleanup_lock` entries appear in the logs, treat the
+  affected rows as possibly stale and run `syncRequestMasterToVersionFull`.
+  The lock ceilings (5s/10s) are intentionally kept short and bounded: the
+  shared lock's normal hold time is ~1-2s, so these ceilings already outlast
+  it, and raising them toward the notification acquire ceiling (30s) would
+  lengthen worst-case trigger runtime without improving the common case.
+
 ## Deployment safety
 
 Before updating production:

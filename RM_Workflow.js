@@ -898,18 +898,24 @@ function processRequestApproved(context, requestThreadTs) {
   let postedApprovedReply = false;
   let postedCreatorChannel = false;
 
-  if (!isStatusSent(sheet, finalSentColumn, rowNumber)) {
-    const reply = `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.REQUEST_APPROVED}\n`;
-    postToSlack(reply, requestThreadTs);
-    markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.FINAL_SENT);
-    postedApprovedReply = true;
-  }
+  // Independent sent flags: each notification is serialized on its own flag.
+  const approvedOutcome = runSlackNotificationWithLock_(
+    sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.FINAL_SENT,
+    function () {
+      postToSlack(`${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.REQUEST_APPROVED}\n`, requestThreadTs);
+    }
+  );
+  postedApprovedReply = approvedOutcome.sent;
 
   const creatorChannelSentColumn = headerMap[ENHANCED_CONFIG.COLUMNS.CREATOR_CHANNEL_SENT];
-  if (creatorChannelSentColumn != null && !isStatusSent(sheet, creatorChannelSentColumn, rowNumber)) {
-    postCreatorApprovedRequest(context);
-    markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.CREATOR_CHANNEL_SENT);
-    postedCreatorChannel = true;
+  if (creatorChannelSentColumn != null) {
+    const creatorChannelOutcome = runSlackNotificationWithLock_(
+      sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.CREATOR_CHANNEL_SENT,
+      function () {
+        postCreatorApprovedRequest(context);
+      }
+    );
+    postedCreatorChannel = creatorChannelOutcome.sent;
   }
 
   const posted = postedApprovedReply && postedCreatorChannel
@@ -940,18 +946,22 @@ function processIEReceived(context, lifecycleThreadTs) {
     return { rowNumber, threadTs: lifecycleThreadTs, posted: "skipped_missing_column" };
   }
 
-  if (!isStatusSent(sheet, receivedSentColumn, rowNumber)) {
-    updateRequestDocumentWithCreatorData(context);
+  let newLifecycleParentTs = null;
+  const outcome = runSlackNotificationWithLock_(
+    sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.RECEIVED_SENT,
+    function () {
+      updateRequestDocumentWithCreatorData(context);
 
-    const newLifecycleParentTs = createIEReceivedThread(context);
+      newLifecycleParentTs = createIEReceivedThread(context);
 
-    const receivedThreadTsColumn = headerMap[ENHANCED_CONFIG.COLUMNS.RECEIVED_THREAD_TS];
-    if (receivedThreadTsColumn != null) {
-      sheet.getRange(rowNumber, receivedThreadTsColumn + 1).setValue("'" + newLifecycleParentTs);
+      const receivedThreadTsColumn = headerMap[ENHANCED_CONFIG.COLUMNS.RECEIVED_THREAD_TS];
+      if (receivedThreadTsColumn != null) {
+        sheet.getRange(rowNumber, receivedThreadTsColumn + 1).setValue("'" + newLifecycleParentTs);
+      }
     }
+  );
 
-    markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.RECEIVED_SENT);
-
+  if (outcome.sent) {
     return {
       rowNumber,
       threadTs: newLifecycleParentTs,
@@ -959,6 +969,9 @@ function processIEReceived(context, lifecycleThreadTs) {
         ? "creator_only_received_parent_created"
         : "received_lifecycle_parent_created"
     };
+  }
+  if (outcome.outcome === "lock_timeout") {
+    return { rowNumber, threadTs: lifecycleThreadTs, posted: "lock_timeout" };
   }
 
   return { rowNumber, threadTs: lifecycleThreadTs, posted: "already_sent" };
@@ -980,16 +993,18 @@ function processIEReviewed(context, lifecycleThreadTs) {
   let didAnything = false;
 
   if (!prodLink) {
-    if (reviewedSentColumn != null && !isStatusSent(sheet, reviewedSentColumn, rowNumber)) {
-      const reply =
-        `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_REVIEWED}\n` +
-        `<@${ENHANCED_CONFIG.SLACK.USER_IDS.ROHAN}> <@${ENHANCED_CONFIG.SLACK.USER_IDS.BRANDON}> ` +
-        `Please add the Prod link when you get a chance.`;
+    const reviewedReply =
+      `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_REVIEWED}\n` +
+      `<@${ENHANCED_CONFIG.SLACK.USER_IDS.ROHAN}> <@${ENHANCED_CONFIG.SLACK.USER_IDS.BRANDON}> ` +
+      `Please add the Prod link when you get a chance.`;
 
-      postToSlack(reply, lifecycleThreadTs);
-      markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.REVIEWED_SENT);
-      didAnything = true;
-    }
+    const reviewedOutcome = runSlackNotificationWithLock_(
+      sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.REVIEWED_SENT,
+      function () {
+        postToSlack(reviewedReply, lifecycleThreadTs);
+      }
+    );
+    didAnything = reviewedOutcome.sent;
   } else {
     if (reviewedSentColumn != null && !isStatusSent(sheet, reviewedSentColumn, rowNumber)) {
       markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.REVIEWED_SENT);
@@ -998,7 +1013,7 @@ function processIEReviewed(context, lifecycleThreadTs) {
 
   let prodPosted = false;
 
-  if (prodLink && prodSentColumn != null && !isStatusSent(sheet, prodSentColumn, rowNumber)) {
+  if (prodLink && prodSentColumn != null) {
     const reply =
       `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.PROD_LINK_ADDED}\n` +
       `<${prodLink}|View Prod Arcade Demo>\n\n` +
@@ -1006,10 +1021,15 @@ function processIEReviewed(context, lifecycleThreadTs) {
       `1. <https://rhdc-internal.apps.int.spoke.prod.us-west-2.aws.paas.redhat.com/en/user|Log in>\n` +
       `2. <https://rhdc-internal.apps.int.spoke.prod.us-west-2.aws.paas.redhat.com/en/node/add/interactive_demo|Create Interactive Demo page>`;
 
+    // Preserve existing behavior: a prod-link post failure is logged and swallowed.
     try {
-      postToSlack(reply, lifecycleThreadTs);
-      markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.PROD_SENT);
-      prodPosted = true;
+      const prodOutcome = runSlackNotificationWithLock_(
+        sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.PROD_SENT,
+        function () {
+          postToSlack(reply, lifecycleThreadTs);
+        }
+      );
+      prodPosted = prodOutcome.sent;
     } catch (error) {
       console.error(`❌ Failed to post prod link message:`, error);
     }
@@ -1029,19 +1049,24 @@ function processIEReviewed(context, lifecycleThreadTs) {
 function processIEPublished(context, lifecycleThreadTs) {
   const { sheet, headerMap, rowNumber, rowData } = context;
 
-  // Custom Slack message with Drupal Page URL
-  const sentColumnIndex = headerMap[ENHANCED_CONFIG.COLUMNS.PUBLISHED_SENT];
+  // Custom Slack message with Drupal Page URL (concurrency-safe check-send-mark)
   let slackResult = { rowNumber, threadTs: lifecycleThreadTs, posted: "already_sent" };
 
-  if (sentColumnIndex != null && !isStatusSent(sheet, sentColumnIndex, rowNumber)) {
-    const drupalPageUrl = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.DRUPAL_PAGE_URL) || "").trim();
-    const message = drupalPageUrl
-      ? `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n<${drupalPageUrl}|View Interactive Demo>\n`
-      : `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n`;
+  const outcome = runSlackNotificationWithLock_(
+    sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.PUBLISHED_SENT,
+    function () {
+      const drupalPageUrl = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.DRUPAL_PAGE_URL) || "").trim();
+      const message = drupalPageUrl
+        ? `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n<${drupalPageUrl}|View Interactive Demo>\n`
+        : `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n`;
+      postToSlack(message, lifecycleThreadTs);
+    }
+  );
 
-    postToSlack(message, lifecycleThreadTs);
-    markStatusAsSent(sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.PUBLISHED_SENT);
+  if (outcome.sent) {
     slackResult = { rowNumber, threadTs: lifecycleThreadTs, posted: "published_reply" };
+  } else if (outcome.outcome === "lock_timeout") {
+    slackResult = { rowNumber, threadTs: lifecycleThreadTs, posted: "lock_timeout" };
   }
 
   // Send creator email notification (independent from Slack)
@@ -1106,14 +1131,70 @@ function processSimpleStatusReply(context, threadTs, sentColumn, messageTemplate
     return { rowNumber, threadTs, posted: "skipped_missing_column" };
   }
 
-  if (!isStatusSent(sheet, sentColumnIndex, rowNumber)) {
-    const reply = `${messageTemplate}\n`;
-    postToSlack(reply, threadTs);
-    markStatusAsSent(sheet, headerMap, rowNumber, sentColumn);
+  const outcome = runSlackNotificationWithLock_(
+    sheet, headerMap, rowNumber, sentColumn,
+    function () {
+      postToSlack(`${messageTemplate}\n`, threadTs);
+    }
+  );
+
+  if (outcome.sent) {
     return { rowNumber, threadTs, posted: successType };
   }
-
+  if (outcome.outcome === "lock_timeout") {
+    return { rowNumber, threadTs, posted: "lock_timeout" };
+  }
   return { rowNumber, threadTs, posted: "already_sent" };
+}
+
+/**
+ * Concurrency-safe Slack notification check-send-mark.
+ *
+ * Serializes the sent-flag check, the external Slack post, and the
+ * sent-flag write under a single script lock so overlapping trigger
+ * executions (e.g. a Production Link edit and a Status edit firing
+ * handleSpreadsheetEdit twice) cannot each observe an unset flag and
+ * post the same message twice.
+ *
+ * Guarantees:
+ * - The sent flag is re-read FRESH under the lock, never from a row
+ *   snapshot captured before the lock was held.
+ * - The lock spans check -> sendFn() -> markStatusAsSent().
+ * - On a successful send the write is flushed before the lock releases.
+ * - sendFn errors propagate WITHOUT marking the flag (no false positive).
+ * - Lock-acquisition timeouts are logged and returned explicitly; they
+ *   are NEVER treated as a successful send.
+ *
+ * Returns { sent: boolean, outcome: "sent" | "already_sent"
+ *           | "skipped_missing_column" | "lock_timeout" }.
+ */
+function runSlackNotificationWithLock_(sheet, headerMap, rowNumber, sentColumn, sendFn) {
+  const sentColumnIndex = headerMap[sentColumn];
+  if (sentColumnIndex == null) {
+    return { sent: false, outcome: "skipped_missing_column" };
+  }
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(ENHANCED_CONFIG.LOCKS.NOTIFICATION_TIMEOUT_MS);
+  } catch (lockError) {
+    logError("runSlackNotificationWithLock_lock", lockError, { sentColumn, rowNumber });
+    return { sent: false, outcome: "lock_timeout" };
+  }
+
+  try {
+    if (isStatusSent(sheet, sentColumnIndex, rowNumber)) {
+      return { sent: false, outcome: "already_sent" };
+    }
+
+    sendFn(); // may throw -> propagates below without marking the flag
+
+    markStatusAsSent(sheet, headerMap, rowNumber, sentColumn);
+    SpreadsheetApp.flush(); // persist the sent flag before releasing the lock
+    return { sent: true, outcome: "sent" };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function isStatusSent(sheet, columnIndex, rowNumber) {

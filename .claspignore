@@ -15,3 +15,16 @@ package-lock.json
 .clasp.json
 .gitignore
 .DS_Store
+
+# Untracked local files that are NOT part of the deployable source set.
+# These exist on disk but are not committed to Git (the shared source of truth)
+# and must not be uploaded by clasp. RM_VersionSync.js in particular contains
+# duplicate top-level function definitions that would collide with RM_Datasync.js.
+RM_VersionSync.js
+App.js
+App_html.html
+Code.js
+Databricks_Sync.js
+RH_Test_Phase1.js
+run_phase3d_tests.js
+test_runner_phase3d.js
