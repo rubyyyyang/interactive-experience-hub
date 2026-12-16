@@ -74,7 +74,19 @@ const DATABRICKS_CONFIG = {
  */
 function onEdit_VersionSync(e) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
+  // Bounded wait. The shared script lock is normally held only for a single
+  // notification send (~1-2s), well inside this 5s ceiling, so a real edit
+  // almost always acquires it. On the rare timeout we skip rather than block
+  // the trigger, but we log it explicitly: a silent skip would hide a Version
+  // row left stale by a lost lock race.
+  if (!lock.tryLock(5000)) {
+    logError(
+      "onEdit_VersionSync_lock",
+      new Error("Version sync skipped: could not acquire script lock within 5000ms"),
+      { trigger: "onEdit_VersionSync", timeoutMs: 5000 }
+    );
+    return;
+  }
 
   try {
     if (!e || !e.range) return;
@@ -136,7 +148,18 @@ function onEdit_VersionSync(e) {
  */
 function onChange_VersionCleanup(e) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return;
+  // Bounded wait (longer than onEdit's because orphan cleanup scans the whole
+  // Version sheet and is less latency-sensitive than a per-row re-sync). On
+  // timeout we skip, but log it: a silently skipped cleanup can leave orphaned
+  // Version rows after a row deletion.
+  if (!lock.tryLock(10000)) {
+    logError(
+      "onChange_VersionCleanup_lock",
+      new Error("Version cleanup skipped: could not acquire script lock within 10000ms"),
+      { trigger: "onChange_VersionCleanup", timeoutMs: 10000 }
+    );
+    return;
+  }
 
   try {
     if (!e) return;

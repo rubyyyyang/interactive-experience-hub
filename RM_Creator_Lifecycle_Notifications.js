@@ -237,46 +237,72 @@ function dispatchCreatorLifecycleNotification(context) {
       return;
     }
 
-    // Check idempotency
-    const alreadySent = String(record.rowData[sentColIndex] || '').trim().toLowerCase();
-    if (alreadySent === 'yes' || alreadySent === 'true' || alreadySent === 'sent' || alreadySent === '✅') {
-      console.log(`Creator email already sent for ${context.assetType} #${context.number} (${context.event})`);
+    // Concurrency-safe check-send-mark. Overlapping trigger executions can both
+    // resolve the record before either marks the sent flag; serialize the
+    // idempotency check, the email send, and the sent-flag write under a script
+    // lock so the creator receives at most one email per lifecycle event.
+    const lock = LockService.getScriptLock();
+    try {
+      lock.waitLock(ENHANCED_CONFIG.LOCKS.NOTIFICATION_TIMEOUT_MS);
+    } catch (lockError) {
+      logError('dispatchCreatorLifecycleNotification_lock', lockError, {
+        assetType: context.assetType,
+        number: context.number,
+        event: context.event
+      });
+      // Lock timeout is NOT treated as a successful send.
       return;
     }
 
-    // Send email by event type
-    let emailSent = false;
     try {
-      const creatorName = context.creatorName || creatorEmail.split('@')[0];
-
-      if (context.event === LIFECYCLE_EVENTS.SUBMISSION_RECEIVED) {
-        sendSubmissionReceivedEmail_(creatorEmail, creatorName, context.title, context);
-      } else if (context.event === LIFECYCLE_EVENTS.CONTENT_PUBLISHED) {
-        sendPublishedEmail_(creatorEmail, creatorName, context.title, context);
-      } else if (context.event === LIFECYCLE_EVENTS.CONTENT_RETIRED) {
-        sendRetiredEmail_(creatorEmail, creatorName, context.title, context);
-      } else {
-        console.warn(`Unknown lifecycle event: ${context.event}`);
+      // Re-read the sent flag FRESH from the live cell under the lock, not from
+      // the record snapshot captured before the lock was acquired.
+      const liveSentValue = String(
+        record.sheet.getRange(record.rowIndex, sentColIndex + 1).getValue() || ''
+      ).trim().toLowerCase();
+      if (liveSentValue === 'yes' || liveSentValue === 'true' || liveSentValue === 'sent' || liveSentValue === '✅') {
+        console.log(`Creator email already sent for ${context.assetType} #${context.number} (${context.event})`);
         return;
       }
 
-      emailSent = true;
-      console.log(`✅ Creator ${context.event} email sent to ${creatorEmail} for ${context.assetType} #${context.number}: "${context.title}"`);
+      // Send email by event type
+      let emailSent = false;
+      try {
+        const creatorName = context.creatorName || creatorEmail.split('@')[0];
 
-    } catch (emailError) {
-      logError('dispatchCreatorLifecycleNotification_email', emailError, {
-        assetType: context.assetType,
-        number: context.number,
-        event: context.event,
-        creatorEmail
-      });
-      // Email failure does NOT block lifecycle processing
-      return;
-    }
+        if (context.event === LIFECYCLE_EVENTS.SUBMISSION_RECEIVED) {
+          sendSubmissionReceivedEmail_(creatorEmail, creatorName, context.title, context);
+        } else if (context.event === LIFECYCLE_EVENTS.CONTENT_PUBLISHED) {
+          sendPublishedEmail_(creatorEmail, creatorName, context.title, context);
+        } else if (context.event === LIFECYCLE_EVENTS.CONTENT_RETIRED) {
+          sendRetiredEmail_(creatorEmail, creatorName, context.title, context);
+        } else {
+          console.warn(`Unknown lifecycle event: ${context.event}`);
+          return;
+        }
 
-    // Mark as sent only after successful email delivery
-    if (emailSent) {
-      record.sheet.getRange(record.rowIndex, sentColIndex + 1).setValue('✅');
+        emailSent = true;
+        console.log(`✅ Creator ${context.event} email sent to ${creatorEmail} for ${context.assetType} #${context.number}: "${context.title}"`);
+
+      } catch (emailError) {
+        logError('dispatchCreatorLifecycleNotification_email', emailError, {
+          assetType: context.assetType,
+          number: context.number,
+          event: context.event,
+          creatorEmail
+        });
+        // Email failure does NOT block lifecycle processing and does NOT mark sent
+        return;
+      }
+
+      // Mark as sent only after successful email delivery, then flush before
+      // releasing the lock so a concurrent execution observes the sent flag.
+      if (emailSent) {
+        record.sheet.getRange(record.rowIndex, sentColIndex + 1).setValue('✅');
+        SpreadsheetApp.flush();
+      }
+    } finally {
+      lock.releaseLock();
     }
 
   } catch (error) {

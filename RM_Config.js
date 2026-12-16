@@ -212,6 +212,17 @@ const ENHANCED_CONFIG = {
   },
 
   /* =========================
+     LOCKS
+     Concurrency protection for notification check-send-mark.
+     Overlapping edit triggers (e.g. Production Link + Status) can run
+     handleSpreadsheetEdit twice; the script lock serializes the
+     check-send-mark window so a notification is delivered at most once.
+  ========================= */
+  LOCKS: {
+    NOTIFICATION_TIMEOUT_MS: 30000
+  },
+
+  /* =========================
      DATABRICKS
   ========================= */
 DATABRICKS: {
