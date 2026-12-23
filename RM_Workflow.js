@@ -819,9 +819,17 @@ function createCreatorOnlyReceivedThread(context) {
   const webAppUrl = getWebAppUrl();
   const actionLine = webAppUrl ? `<${webAppUrl}|Review and Approve here>\n` : "";
 
+  // Identify the experience per the frozen content classification so Arcade AI
+  // Video reads as "Video Demo"; defaults to "Interactive Demo". Production link
+  // may be empty at submission — the creation link classifies Video Demo.
+  const prodLink = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.PROD_ARCADE_LINK) || "").trim();
+  const creationLink = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.CREATION_LINK) || "").trim();
+  const experienceLabel = classifyArcadeLifecycleLabel_(prodLink, creationLink);
+
   const message =
     `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_RECEIVED} (not request-based)\n` +
     `${number ? ` #${number}` : ""}\n` +
+    `*Experience*: ${experienceLabel}\n` +
     `*Demo Title*: ${finalDemoTitle || suggestedTitle || "—"}\n` +
     `*Creator*: ${creatorName || "—"}\n` +
     `*Creator Team*: ${creatorTeam || "—"}\n` +
@@ -842,12 +850,20 @@ function createIEReceivedThread(context) {
   const creatorName = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.CREATOR_NAME) || "").trim();
   const creatorTeam = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.CREATOR_TEAM) || "").trim();
 
+  // Identify the experience per the frozen content classification so Arcade AI
+  // Video reads as "Video Demo"; defaults to "Interactive Demo". Production link
+  // may be empty at submission — the creation link classifies Video Demo.
+  const prodLink = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.PROD_ARCADE_LINK) || "").trim();
+  const creationLink = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.CREATION_LINK) || "").trim();
+  const experienceLabel = classifyArcadeLifecycleLabel_(prodLink, creationLink);
+
   let receivedMsg = "";
 
   if (isCreatorOnly) {
     receivedMsg =
       `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_RECEIVED}\n` +
       `${number ? ` #${number}` : ""}\n` +
+      `*Experience*: ${experienceLabel}\n` +
       `*Demo Title*: ${finalDemoTitle || suggestedTitle || "—"}\n` +
       `*Creator*: ${creatorName || "—"}\n` +
       `*Creator Team*: ${creatorTeam || "—"}\n` +
@@ -868,6 +884,7 @@ function createIEReceivedThread(context) {
     receivedMsg =
       `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_RECEIVED} (based on request)\n` +
       metaLine +
+      `*Experience*: ${experienceLabel}\n` +
       `*Final Demo Title*: ${finalDemoTitle || suggestedTitle || "—"}\n` +
       creatorLine +
       `> *Requestor*: ${requestor}\n` +
@@ -1056,8 +1073,13 @@ function processIEPublished(context, lifecycleThreadTs) {
     sheet, headerMap, rowNumber, ENHANCED_CONFIG.COLUMNS.PUBLISHED_SENT,
     function () {
       const drupalPageUrl = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.DRUPAL_PAGE_URL) || "").trim();
+      // Label the link per the frozen content classification so Arcade AI Video
+      // ("Video Demo") reads correctly; defaults to "Interactive Demo".
+      const prodLink = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.PROD_ARCADE_LINK) || "").trim();
+      const creationLink = String(safeGetByName(rowData, headerMap, ENHANCED_CONFIG.COLUMNS.CREATION_LINK) || "").trim();
+      const contentLabel = classifyArcadeLifecycleLabel_(prodLink, creationLink);
       const message = drupalPageUrl
-        ? `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n<${drupalPageUrl}|View Interactive Demo>\n`
+        ? `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n<${drupalPageUrl}|View ${contentLabel}>\n`
         : `${ENHANCED_CONFIG.SLACK.MESSAGE_TEMPLATES.DEMO_PUBLISHED}\n`;
       postToSlack(message, lifecycleThreadTs);
     }

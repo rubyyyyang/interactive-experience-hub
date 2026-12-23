@@ -26,7 +26,8 @@
 // Version 6: UX refinement - removed 8-record limit per section, all records now returned in Discover sections
 // Version 7: Added placements array to record model from Placement_Registry integration (Package 5B)
 // Version 8: Fixed YouTube record placement leakage, enforced Request_Master-only associations
-const DISCOVERY_CACHE_SCHEMA_VERSION = 8;
+// Version 9: Per-section newest-first sort (all Discover sections) + arcade.software/share/videos classification
+const DISCOVERY_CACHE_SCHEMA_VERSION = 9; // v9: per-section newest-first sort + arcade.software/share/videos classification
 
 const DISCOVERY_WEBAPP_CONFIG = {
   MASTER_SHEET: "Request_Master",
@@ -275,16 +276,11 @@ function getDiscoverSections() {
       // Use override if exists, otherwise first-seen capitalization
       const finalLabel = displayLabelOverrides[facetKey] || displayLabel || facetKey;
 
-      // Sort Latest section by sortTs descending (newest first)
-      // sortTs is STATUS_PUBLISHED_TS || STATUS_RECEIVED_TS - reliable publication timestamp
-      if (facetKey === 'latest') {
-        records.sort((a, b) => {
-          // Parse as Date for numeric comparison
-          const aDate = a.sortTs ? new Date(a.sortTs).getTime() : 0;
-          const bDate = b.sortTs ? new Date(b.sortTs).getTime() : 0;
-          return bDate - aDate; // Descending: newest first
-        });
-      }
+      // Sort EVERY section by publication timestamp descending (newest first).
+      // sortTs is STATUS_PUBLISHED_TS || STATUS_RECEIVED_TS - reliable publication
+      // timestamp. Invalid/missing dates sort last; ties break on Number desc for
+      // deterministic ordering (see compareByPublishTsDesc_).
+      records.sort(compareByPublishTsDesc_);
 
       sections.push({
         tag: facetKey, // lowercase for filtering
@@ -1018,12 +1014,9 @@ function buildDiscoveryRecordFromRow_(row, rowNumber, headerMap, sheetOrLinkCont
   const ctaLink = getUrl(COL.CTA_LINK);
   const creationLink = ensureHttps_(extractLastLine_(get(COL.CREATION_LINK))) || (get("YouTube Video ID") ? 'https://www.youtube.com/watch?v=' + get("YouTube Video ID") : '');
 
-  const _linkBlob = (productionLink + ' ' + creationLink).toLowerCase();
-  const format = /youtu\.be|youtube\.com/.test(_linkBlob) ? 'YouTube'
-    : /interact\.redhat\.com\/share\/videos\//.test(_linkBlob) ? 'Video Demo'
-    : /interact\.redhat\.com|app\.arcade\.software/.test(_linkBlob) ? 'Interactive Demo'
-    : /interactive[\-\s]?lab|demo\.redhat\.com/.test(_linkBlob) ? 'Lab'
-    : '';
+  // Centralized content-format detection (see RM_ContentClassification.js).
+  // Recognizes Arcade video share URLs on interact.redhat.com and arcade.software.
+  const format = classifyContentFormat_(productionLink, creationLink);
 
   const featuredStart = parseDateSafe_(get(COL.FEATURED_START_DATE));
   const featuredEnd = parseDateSafe_(get(COL.FEATURED_END_DATE));
@@ -1838,6 +1831,28 @@ function compareDiscoveryItems_(a, b) {
   if (ta || tb) return (tb || 0) - (ta || 0);
 
   return (Number(b.number) || 0) - (Number(a.number) || 0);
+}
+
+/**
+ * Numeric publication-timestamp value for sorting Discover section members.
+ * sortTs is STATUS_PUBLISHED_TS || STATUS_RECEIVED_TS. Missing or invalid
+ * (unparseable) dates return 0 so they sort last in a descending sort.
+ */
+function discoveryPublishTsValue_(item) {
+  if (!item || !item.sortTs) return 0;
+  var t = new Date(item.sortTs).getTime();
+  return isNaN(t) ? 0 : t;
+}
+
+/**
+ * Compare two Discover records newest-first by publication timestamp.
+ * Deterministic tie-break on Number (desc) so equal/invalid timestamps keep a
+ * stable, repeatable order.
+ */
+function compareByPublishTsDesc_(a, b) {
+  var diff = discoveryPublishTsValue_(b) - discoveryPublishTsValue_(a);
+  if (diff !== 0) return diff;
+  return (Number(b && b.number) || 0) - (Number(a && a.number) || 0);
 }
 
 function getDiscoverySortPriority_(discoverStatus) {

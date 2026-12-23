@@ -737,7 +737,11 @@ function doPost(e) {
 
     if (payload.action === 'youtubeNotification') {
       // Slack notification (independent from email)
-      postYouTubeSlackNotification_(payload);
+      try {
+        postYouTubeSlackNotification_(payload);
+      } catch (error) {
+        logError('youtubeNotification_slack', error, { number: payload.number });
+      }
 
       // Creator email notification (independent from Slack)
       if (typeof buildYouTubeLifecycleContext === 'function' && typeof dispatchCreatorLifecycleNotification === 'function') {
@@ -891,8 +895,22 @@ function sendArcadeSubmissionReceivedEmail(number, rowIndex) {
 }
 
 function postYouTubeSlackNotification_(payload) {
+  // Resolve the actual persisted status rather than announcing "Published"
+  // for every submission. A freshly submitted YouTube record is typically
+  // "Received" and should not be reported as published.
+  var resolvedStatus = '';
+  try {
+    resolvedStatus = resolveYouTubePersistedStatus_(payload.number);
+  } catch (e) {
+    resolvedStatus = '';
+  }
+  var statusLabel = resolvedStatus || 'Received';
+  var header = statusLabel.toLowerCase() === 'published'
+    ? "📺 *YouTube Video Published*"
+    : "📺 *YouTube Video Submitted* (" + statusLabel + ")";
+
   var parts = [
-    "📺 *YouTube Video Published*",
+    header,
     payload.number ? " #" + payload.number : "",
     payload.title ? "*Video Title:* " + payload.title : "",
     payload.creator ? "*Creator:* " + payload.creator : "",

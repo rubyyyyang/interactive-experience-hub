@@ -40,11 +40,11 @@ function assert(condition, message) {
 console.log('\n=== Package 5B: Appears in Feature Tests ===\n');
 
 // Cache Schema Version
-test('Cache schema version incremented to 8', () => {
+test('Cache schema version is current (v9)', () => {
   const versionMatch = discoveryWebAppContent.match(/DISCOVERY_CACHE_SCHEMA_VERSION\s*=\s*(\d+)/);
   assert(versionMatch, 'DISCOVERY_CACHE_SCHEMA_VERSION constant not found');
   const version = parseInt(versionMatch[1], 10);
-  assert(version === 8, `Cache schema version should be 8 (fixed YouTube leakage), got ${version}`);
+  assert(version === 9, `Cache schema version should be 9 (per-section sort + arcade.software/share/videos), got ${version}`);
 });
 
 test('Cache version comment documents Package 5B fixes', () => {
@@ -254,12 +254,12 @@ test('Bootstrap cache key includes version suffix', () => {
   assert(discoveryJsContent.match(/BOOTSTRAP_CACHE_KEY\s*=\s*['"]discovery_bootstrap_cache_v\d+['"]/), 'Bootstrap cache key should include version suffix');
 });
 
-test('Bootstrap cache version incremented to v2 for Package 5B', () => {
-  assert(discoveryJsContent.match(/BOOTSTRAP_CACHE_KEY\s*=\s*['"]discovery_bootstrap_cache_v2['"]/), 'Bootstrap cache should be v2');
+test('Bootstrap cache version is current (v3: arcade.software/share/videos classification)', () => {
+  assert(discoveryJsContent.match(/BOOTSTRAP_CACHE_KEY\s*=\s*['"]discovery_bootstrap_cache_v3['"]/), 'Bootstrap cache should be v3');
 });
 
-test('Discover cache key version incremented to v2', () => {
-  assert(discoveryJsContent.match(/DISCOVER_CACHE_KEY\s*=\s*['"]discover-sections-v2['"]/), 'Discover cache should be v2');
+test('Discover cache key version is current (v3: per-section newest-first sort)', () => {
+  assert(discoveryJsContent.match(/DISCOVER_CACHE_KEY\s*=\s*['"]discover-sections-v3['"]/), 'Discover cache should be v3');
 });
 
 console.log('\n=== TEST SUMMARY ===');

@@ -1,6 +1,6 @@
 # Interactive Experience Hub: Deployment Log
 
-**Last Updated**: 2026-12-08  
+**Last Updated**: 2026-12-23  
 **Purpose**: Track Apps Script deployments to DEV and Production environments
 
 ---
@@ -34,6 +34,29 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 ---
 
 ## Deployment History
+
+### Content Classification & Terminology Hardening (Arcade AI Video as Video Demo)
+
+**Scope**: Frozen 3-label classification (Interactive Demo / Video Demo / YouTube) made consistent across Discovery, lifecycle email, and Slack; centralized `RM_ContentClassification.js`; Discover per-section newest-first sort + loading fix + cache bump; YouTube Slack/email status resolved from the persisted record; Slack/email channel failure isolation. Paired with the Intake repository's Status Tracker classification work.
+
+**Git Status**:
+- Merged: ❌ No
+- Branch: `main` (base commit 94cba2b) — **changes pushed to DEV from the local working tree; not yet committed or merged**
+
+**DEV Deployment**:
+- Status: ✅ Pushed to DEV HEAD (`clasp push`)
+- Deployed: 2026-12-23 ~22:33 PST
+- Apps Script Project ID: 1j9kP2ZqJpQoUdszg4-X1Nvc0BaMG23KB2uMKLvf3T35k4KfpoZac_xpQ
+- DEV deployment: AKfycbxvHiD1Xab3gsf0pYA-k5ZejnRyabPupv6gULcY4m21 (@HEAD, serves `/dev`)
+- Files changed: `RM_ContentClassification.js` (new), `RM_Creator_Lifecycle_Notifications.js`, `RM_CreatorIntake.js`, `DiscoveryWebApp.js`, `discovery_js.html` (22 files uploaded total)
+- Verification before push: full `npm test` suite passing (incl. new `lifecycle-terminology`, `content-classification-helper`, `discover-sorting` suites); `node -c` clean on modified files
+- Manual DEV browser acceptance: ⏸️ Pending
+
+**Production Deployment**:
+- Status: ❌ Not deployed (no versioned deployment updated; production `/exec` unchanged)
+- Blocked on: code review + PR merge + human approval (per release constraints: no PR merges / no prod deploy this pass)
+
+---
 
 ### Package 5B: Appears in - Placement Registry Integration
 

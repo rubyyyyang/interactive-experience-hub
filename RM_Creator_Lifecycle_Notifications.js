@@ -76,7 +76,12 @@ function buildArcadeLifecycleContext(context, status) {
  */
 function buildYouTubeLifecycleContext(payload) {
   // YouTube webhook payload for initial submission
-  // Maps initial Published to SUBMISSION_RECEIVED
+  // Maps a new YouTube submission to SUBMISSION_RECEIVED.
+
+  // Resolve the actual persisted status rather than assuming "Published".
+  // A newly submitted record is typically "Received" and only becomes
+  // "Published" later in its lifecycle.
+  const resolvedStatus = resolveYouTubePersistedStatus_(payload.number);
 
   return {
     assetType: 'YOUTUBE',
@@ -88,9 +93,32 @@ function buildYouTubeLifecycleContext(payload) {
     creatorEmail: '', // Will be resolved from sheet
     originType: 'Intake Form',
     isCreatorIntake: true, // YouTube submissions are always Creator Intake
-    currentStatus: 'Published',
+    currentStatus: resolvedStatus || 'Received',
     youtubeUrl: String(payload.youtubeUrl || '').trim()
   };
+}
+
+/**
+ * Resolve the persisted Status for a YouTube_Responses record by Number.
+ * Returns the trimmed status string, or '' when it cannot be resolved.
+ * Used so lifecycle/Slack notifications reflect the real record state
+ * instead of a hardcoded "Published".
+ */
+function resolveYouTubePersistedStatus_(number) {
+  try {
+    if (!number && number !== 0) return '';
+    const record = resolveSourceRecord('YouTube_Responses', number);
+    if (!record) return '';
+
+    const headerMap = record.headerMap || {};
+    const statusIdx = headerMap.hasOwnProperty('Status') ? headerMap['Status'] : -1;
+    if (statusIdx === undefined || statusIdx === null || statusIdx < 0) return '';
+
+    return String(record.rowData[statusIdx] || '').trim();
+  } catch (error) {
+    console.warn('resolveYouTubePersistedStatus_ failed: ' + (error && error.message));
+    return '';
+  }
 }
 
 /**
@@ -358,11 +386,11 @@ function sendSubmissionReceivedEmail_(creatorEmail, creatorName, title, context)
   const assetType = context.assetType;
 
   if (assetType === 'YOUTUBE') {
-    // VIDEO DEMO - SUBMISSION RECEIVED
-    const subject = `Video Demo submitted: ${title}`;
+    // YOUTUBE - SUBMISSION RECEIVED
+    const subject = `YouTube submitted: ${title}`;
 
     const htmlBody = `<p>Hi ${escapeHtml_(displayName)},</p>` +
-      `<p>We received your Video Demo submission, "${escapeHtml_(title)}".</p>` +
+      `<p>We received your YouTube submission, "${escapeHtml_(title)}".</p>` +
       (context.youtubeUrl ? `<p><strong><a href="${escapeHtml_(context.youtubeUrl)}">View submitted video</a></strong></p>` : '') +
       `<p>We'll review it and follow up if anything is needed. You can track its progress at any time in the <strong><a href="${STATUS_TRACKER_URL}">Status Tracker</a></strong>.</p>` +
       `<p>Questions or changes? <a href="mailto:interactive-experiences@redhat.com">Contact the Interactive Experiences Team</a>.</p>` +
@@ -370,7 +398,7 @@ function sendSubmissionReceivedEmail_(creatorEmail, creatorName, title, context)
       `<p>Thanks,<br>Interactive Experiences Team</p>`;
 
     const plainBody = `Hi ${displayName},\n\n` +
-      `We received your Video Demo submission, "${title}".\n\n` +
+      `We received your YouTube submission, "${title}".\n\n` +
       (context.youtubeUrl ? `**View submitted video**\n${context.youtubeUrl}\n\n` : '') +
       `We'll review it and follow up if anything is needed. You can track its progress at any time in the **Status Tracker**.\n\n` +
       `${STATUS_TRACKER_URL}\n\n` +
@@ -386,11 +414,12 @@ function sendSubmissionReceivedEmail_(creatorEmail, creatorName, title, context)
     });
 
   } else {
-    // INTERACTIVE DEMO - SUBMISSION RECEIVED
-    const subject = `Interactive Demo submitted: ${title}`;
+    // ARCADE - SUBMISSION RECEIVED (Interactive Demo or Video Demo per content format)
+    const label = classifyArcadeLifecycleLabel_(context.productionLink, context.creationLink);
+    const subject = `${label} submitted: ${title}`;
 
     const htmlBody = `<p>Hi ${escapeHtml_(displayName)},</p>` +
-      `<p>We received your Interactive Demo submission, "${escapeHtml_(title)}".</p>` +
+      `<p>We received your ${label} submission, "${escapeHtml_(title)}".</p>` +
       (context.creationLink ? `<p><strong><a href="${escapeHtml_(context.creationLink)}">View your submission</a></strong></p>` : '') +
       `<p>We'll review it and follow up if anything is needed. You can track its progress at any time in the <strong><a href="${STATUS_TRACKER_URL}">Status Tracker</a></strong>.</p>` +
       `<p>Questions or changes? <a href="mailto:interactive-experiences@redhat.com">Contact the Interactive Experiences Team</a>.</p>` +
@@ -398,7 +427,7 @@ function sendSubmissionReceivedEmail_(creatorEmail, creatorName, title, context)
       `<p>Thanks,<br>Interactive Experiences Team,<br>Red Hat Demo Platform</p>`;
 
     const plainBody = `Hi ${displayName},\n\n` +
-      `We received your Interactive Demo submission, "${title}".\n\n` +
+      `We received your ${label} submission, "${title}".\n\n` +
       (context.creationLink ? `**View your submission**\n${context.creationLink}\n\n` : '') +
       `We'll review it and follow up if anything is needed. You can track its progress at any time in the **Status Tracker**.\n\n` +
       `${STATUS_TRACKER_URL}\n\n` +
@@ -421,21 +450,22 @@ function sendSubmissionReceivedEmail_(creatorEmail, creatorName, title, context)
 function sendPublishedEmail_(creatorEmail, creatorName, title, context) {
   const displayName = creatorName || creatorEmail.split('@')[0];
 
-  // INTERACTIVE DEMO - PUBLISHED
-  const subject = `Your Interactive Demo is live: ${title}`;
+  // ARCADE - PUBLISHED (Interactive Demo or Video Demo per content format)
+  const label = classifyArcadeLifecycleLabel_(context.productionLink, context.creationLink);
+  const subject = `Your ${label} is live: ${title}`;
 
   const htmlBody = `<p>Hi ${escapeHtml_(displayName)},</p>` +
-    `<p>Your Interactive Demo, "${escapeHtml_(title)}", is now live.</p>` +
-    (context.drupalPageUrl ? `<p><strong><a href="${escapeHtml_(context.drupalPageUrl)}">View your Interactive Demo</a></strong></p>` : '') +
-    `<p>Your demo is now available to discover and share through the Interact Hub and interact.redhat.com.</p>` +
+    `<p>Your ${label}, "${escapeHtml_(title)}", is now live.</p>` +
+    (context.drupalPageUrl ? `<p><strong><a href="${escapeHtml_(context.drupalPageUrl)}">View your ${label}</a></strong></p>` : '') +
+    `<p>Your ${label} is now available to discover and share through the Interact Hub and interact.redhat.com.</p>` +
     `<p>Questions or changes? <a href="mailto:interactive-experiences@redhat.com">Contact the Interactive Experiences Team</a>.</p>` +
     `<p><strong><a href="${INTERACT_HUB_URL}">Explore the Interact Hub</a></strong> · <strong><a href="${STATUS_TRACKER_URL}">Check your submissions</a></strong> · <strong><a href="${SUBMIT_NEW_DEMO_URL}">Submit new content</a></strong></p>` +
     `<p>Thanks,<br>Interactive Experiences Team,<br>Red Hat Demo Platform</p>`;
 
   const plainBody = `Hi ${displayName},\n\n` +
-    `Your Interactive Demo, "${title}", is now live.\n\n` +
-    (context.drupalPageUrl ? `**View your Interactive Demo**\n${context.drupalPageUrl}\n\n` : '') +
-    `Your demo is now available to discover and share through the Interact Hub and interact.redhat.com.\n\n` +
+    `Your ${label}, "${title}", is now live.\n\n` +
+    (context.drupalPageUrl ? `**View your ${label}**\n${context.drupalPageUrl}\n\n` : '') +
+    `Your ${label} is now available to discover and share through the Interact Hub and interact.redhat.com.\n\n` +
     `Questions or changes? Contact the Interactive Experiences Team: interactive-experiences@redhat.com\n\n` +
     `**Explore the Interact Hub** · **Check your submissions** · **Submit new content**\n\n` +
     `${INTERACT_HUB_URL}\n\n${STATUS_TRACKER_URL}\n\n${SUBMIT_NEW_DEMO_URL}\n\n` +
@@ -456,18 +486,18 @@ function sendRetiredEmail_(creatorEmail, creatorName, title, context) {
   const assetType = context.assetType;
 
   if (assetType === 'YOUTUBE') {
-    // VIDEO DEMO - RETIRED
-    const subject = `Video Demo retired: ${title}`;
+    // YOUTUBE - RETIRED
+    const subject = `YouTube retired: ${title}`;
 
     const htmlBody = `<p>Hi ${escapeHtml_(displayName)},</p>` +
-      `<p>Your Video Demo, "${escapeHtml_(title)}", has been retired.</p>` +
+      `<p>Your YouTube video, "${escapeHtml_(title)}", has been retired.</p>` +
       (context.youtubeUrl ? `<p><strong><a href="${escapeHtml_(context.youtubeUrl)}">View video</a></strong></p>` : '') +
       `<p>Questions or changes? <a href="mailto:interactive-experiences@redhat.com">Contact the Interactive Experiences Team</a>.</p>` +
       `<p><strong><a href="${INTERACT_HUB_URL}">Explore the Interact Hub</a></strong> · <strong><a href="${STATUS_TRACKER_URL}">Check your submissions</a></strong> · <strong><a href="${SUBMIT_NEW_DEMO_URL}">Submit new content</a></strong></p>` +
       `<p>Thanks,<br>Interactive Experiences Team</p>`;
 
     const plainBody = `Hi ${displayName},\n\n` +
-      `Your Video Demo, "${title}", has been retired.\n\n` +
+      `Your YouTube video, "${title}", has been retired.\n\n` +
       (context.youtubeUrl ? `**View video**\n${context.youtubeUrl}\n\n` : '') +
       `Questions or changes? Contact the Interactive Experiences Team: interactive-experiences@redhat.com\n\n` +
       `**Explore the Interact Hub** · **Check your submissions** · **Submit new content**\n\n` +
@@ -481,18 +511,19 @@ function sendRetiredEmail_(creatorEmail, creatorName, title, context) {
     });
 
   } else {
-    // INTERACTIVE DEMO - RETIRED
-    const subject = `Interactive Demo retired: ${title}`;
+    // ARCADE - RETIRED (Interactive Demo or Video Demo per content format)
+    const label = classifyArcadeLifecycleLabel_(context.productionLink, context.creationLink);
+    const subject = `${label} retired: ${title}`;
 
     const htmlBody = `<p>Hi ${escapeHtml_(displayName)},</p>` +
-      `<p>Your Interactive Demo, "${escapeHtml_(title)}", has been retired.</p>` +
+      `<p>Your ${label}, "${escapeHtml_(title)}", has been retired.</p>` +
       (context.productionLink ? `<p><strong><a href="${escapeHtml_(context.productionLink)}">View submission details</a></strong></p>` : '') +
       `<p>Questions or changes? <a href="mailto:interactive-experiences@redhat.com">Contact the Interactive Experiences Team</a>.</p>` +
       `<p><strong><a href="${INTERACT_HUB_URL}">Explore the Interact Hub</a></strong> · <strong><a href="${STATUS_TRACKER_URL}">Check your submissions</a></strong> · <strong><a href="${SUBMIT_NEW_DEMO_URL}">Submit new content</a></strong></p>` +
       `<p>Thanks,<br>Interactive Experiences Team</p>`;
 
     const plainBody = `Hi ${displayName},\n\n` +
-      `Your Interactive Demo, "${title}", has been retired.\n\n` +
+      `Your ${label}, "${title}", has been retired.\n\n` +
       (context.productionLink ? `**View submission details**\n${context.productionLink}\n\n` : '') +
       `Questions or changes? Contact the Interactive Experiences Team: interactive-experiences@redhat.com\n\n` +
       `**Explore the Interact Hub** · **Check your submissions** · **Submit new content**\n\n` +

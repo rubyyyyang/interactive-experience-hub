@@ -44,13 +44,13 @@ Creator performance-review workflow that generates email drafts and synchronizes
 
 **RM_Creator_Lifecycle_Notifications.js**
 
-Centralized creator lifecycle email notifications for Interactive Demo submission received, published, and retired events, and YouTube submission received and retired events.
+Centralized creator lifecycle email notifications for submission received, published, and retired events. Content display labels follow the frozen terminology scheme via `RM_ContentClassification.js`: Arcade Interactive Demo records are labeled "Interactive Demo", Arcade AI Video records (`/share/videos/`) are labeled "Video Demo", and `YouTube_Responses` records are labeled "YouTube". YouTube notification status is resolved from the persisted record (`resolveYouTubePersistedStatus_`) rather than assumed "Published".
 
 ## Discovery
 
 **DiscoveryWebApp.js**
 
-Server-side Discovery web app logic for search, filtering, pagination, record retrieval, Discover View sections, and Placement_Registry integration. Includes cache management, filter options, and placement association logic.
+Server-side Discovery web app logic for search, filtering, pagination, record retrieval, Discover View sections, and Placement_Registry integration. Discover sections are sorted newest-first per section (`compareByPublishTsDesc_`, with invalid/legacy timestamps ordered last and a deterministic Number tie-break). Includes cache management (schema version bumped on classification/sort changes), filter options, and placement association logic.
 
 **discovery.html**
 
@@ -71,6 +71,10 @@ Discovery web app styles.
 Data synchronization between `Request_Master`, Version data, and Databricks-backed workflows, including synchronization and cleanup handling.
 
 ## Shared Utilities
+
+**RM_ContentClassification.js**
+
+Single source of truth for content-format classification and display labels. `classifyContentFormat_()` applies URL-based precedence (YouTube > Video Demo `/share/videos/` on `interact.redhat.com` or `arcade.software` > Interactive Demo > Lab); `getContentDisplayLabel_()` maps a format to its display label; `classifyArcadeLifecycleLabel_()` returns "Video Demo" or "Interactive Demo" for Arcade (`Request_Master`) lifecycle records. Reused by Discovery rendering and lifecycle notifications.
 
 **RM_Utils.js**
 

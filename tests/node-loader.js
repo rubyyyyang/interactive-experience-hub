@@ -30,6 +30,12 @@ function loadAppsScriptFile(filePath) {
       if (typeof computeIsDiscoverable_ !== 'undefined') exported.computeIsDiscoverable_ = computeIsDiscoverable_;
       if (typeof parsePublishStateTags_ !== 'undefined') exported.parsePublishStateTags_ = parsePublishStateTags_;
       if (typeof buildPlacementMap_ !== 'undefined') exported.buildPlacementMap_ = buildPlacementMap_;
+      if (typeof classifyContentFormat_ !== 'undefined') exported.classifyContentFormat_ = classifyContentFormat_;
+      if (typeof getContentDisplayLabel_ !== 'undefined') exported.getContentDisplayLabel_ = getContentDisplayLabel_;
+      if (typeof classifyArcadeLifecycleLabel_ !== 'undefined') exported.classifyArcadeLifecycleLabel_ = classifyArcadeLifecycleLabel_;
+      if (typeof CONTENT_FORMAT !== 'undefined') exported.CONTENT_FORMAT = CONTENT_FORMAT;
+      if (typeof compareByPublishTsDesc_ !== 'undefined') exported.compareByPublishTsDesc_ = compareByPublishTsDesc_;
+      if (typeof discoveryPublishTsValue_ !== 'undefined') exported.discoveryPublishTsValue_ = discoveryPublishTsValue_;
       if (typeof ENHANCED_CONFIG !== 'undefined') exported.ENHANCED_CONFIG = ENHANCED_CONFIG;
       if (typeof DISCOVERY_SEARCH_SYNONYMS !== 'undefined') exported.DISCOVERY_SEARCH_SYNONYMS = DISCOVERY_SEARCH_SYNONYMS;
       if (typeof DISCOVERY_WEBAPP_CONFIG !== 'undefined') exported.DISCOVERY_WEBAPP_CONFIG = DISCOVERY_WEBAPP_CONFIG;
