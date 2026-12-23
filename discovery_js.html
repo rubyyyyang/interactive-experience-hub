@@ -1547,7 +1547,7 @@ async function copyText(text){
 }
 
 
-      const BOOTSTRAP_CACHE_KEY = 'discovery_bootstrap_cache_v2'; // v2: Package 5B placements field
+      const BOOTSTRAP_CACHE_KEY = 'discovery_bootstrap_cache_v3'; // v3: arcade.software/share/videos classification
 
       function getCachedBootstrap_() {
         try {
@@ -1827,7 +1827,7 @@ async function copyText(text){
       }
 
       // Bounded client caching for Discover sections
-      const DISCOVER_CACHE_KEY = 'discover-sections-v2'; // v2: Package 5B placements field
+      const DISCOVER_CACHE_KEY = 'discover-sections-v3'; // v3: per-section newest-first sort
 
       function getCachedDiscoverSections_() {
         try {
@@ -1906,15 +1906,22 @@ async function copyText(text){
         const catalogToolbar = getCachedElement('catalogToolbar');
         const discoverView = getCachedElement('discoverView');
         const resultsWrap = getCachedElement('resultsWrap');
+        // Summary bar renders a "Loading..." placeholder for the Catalog view only.
+        // renderResults() returns early while Discover is active, so sync its
+        // visibility here the same way switchView() does — otherwise the initial
+        // Discover load leaves a stuck "Loading..." summary bar.
+        const summaryBar = document.querySelector('.summaryBar');
 
         if (initialView === 'discover') {
           if (catalogToolbar) catalogToolbar.style.display = 'none';
           if (discoverView) discoverView.style.display = 'block';
           if (resultsWrap) resultsWrap.style.display = 'none';
+          if (summaryBar) summaryBar.style.display = 'none';
         } else {
           if (catalogToolbar) catalogToolbar.style.display = 'block';
           if (discoverView) discoverView.style.display = 'none';
           if (resultsWrap) resultsWrap.style.display = 'block';
+          if (summaryBar) summaryBar.style.display = 'block';
         }
 
         // Update view switcher segments

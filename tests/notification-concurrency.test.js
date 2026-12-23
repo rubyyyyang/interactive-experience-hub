@@ -133,6 +133,10 @@ function tryLoadFn(f, name) {
 }
 
 loadFull('RM_Config.js');
+// Content classification helpers (classifyArcadeLifecycleLabel_ et al.) are
+// referenced by processIEPublished for its Slack link label. Self-contained,
+// pure URL logic — load the whole file so the dependency resolves.
+loadFull('RM_ContentClassification.js');
 // LIFECYCLE_EVENTS is a top-level const in the dispatcher's source file; the
 // dispatcher references it, so the harness must provide it (mirrors source).
 global.LIFECYCLE_EVENTS = {

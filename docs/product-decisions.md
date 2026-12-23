@@ -49,20 +49,21 @@
 **Original Design**: Orange toolbar shadow + pulsing Apply button  
 **Implemented Design**: Apply button text changes to "Apply*" when pending  
 
-### Browse Catalog as Default View (Package 5A)
+### Default View: Discover (Package 5A, supersedes earlier Browse Catalog default)
 
-**Decision**: Browse Catalog is the default view when users arrive at Discovery page  
-**Rationale**: Browse Catalog provides comprehensive filtering and search - better for power users and returning visitors  
-**Status**: ✅ Implemented (CURRENT_VIEW = 'catalog')
+**Decision**: **Discover** is the default view when users arrive at the Discovery page (fresh visits land on Discover with no search/filter toolbar)  
+**Rationale**: Discover provides a more visually engaging, curated entry point (Browse by Experience + curated tag sections); Browse Catalog remains one click away for comprehensive filtering/search  
+**Status**: ✅ Implemented (`CURRENT_VIEW = 'discover'`; Discover segment active by default)  
+**Supersedes**: Earlier "Browse Catalog as default" decision (Package 5A Final Approved Design, commit f4d4aef — see [packages/package-5a-discover-view.md](packages/package-5a-discover-view.md))
 
 **Details**:
-- Tab bar shows "Discover" and "Browse Catalog" options
-- Browse Catalog is active by default
+- Segmented control shows "Discover" and "Browse Catalog" options
+- Discover is active by default; the catalog search/filter toolbar is visible only in Browse Catalog
 - View switching preserves filter state
-- Search visible in both views, but Apply in Discover switches to Catalog
+- Search typing marks pending; clicking Search (Discover) or Apply (Catalog) switches to Browse Catalog and executes
+- URL serialization: catalog explicit, discover implicit (default)
 
-**Alternative Considered**: Discover as default (more visually engaging for new users)  
-**Decision Rationale**: Not documented - implementation choice or external decision
+**Within Discover**: two navigation mechanisms — **Browse by Experience** (filter by content format: Interactive Demo / Video Demo / YouTube / etc.) and **Discover tags** (curated `Publish states` sections: Featured, Recently Added, custom). See [architecture.md](architecture.md#browse-by-experience-vs-discover-tags).
 
 ### Latest Tag Display Name (Package 5A)
 

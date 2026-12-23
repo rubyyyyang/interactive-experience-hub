@@ -154,11 +154,11 @@ test('publishStates filter uses case-insensitive lookup', () => {
 });
 
 // Cache schema version tests
-test('Cache schema version incremented to 8', () => {
+test('Cache schema version is current (v9: per-section sort + arcade.software/share/videos)', () => {
   const versionMatch = discoveryWebAppContent.match(/const DISCOVERY_CACHE_SCHEMA_VERSION = (\d+)/);
   assert(versionMatch, 'DISCOVERY_CACHE_SCHEMA_VERSION constant should exist');
   const version = parseInt(versionMatch[1], 10);
-  assert(version === 8, `Cache schema version should be 8 (Package 5B: fixed YouTube placement leakage), got ${version}`);
+  assert(version === 9, `Cache schema version should be 9 (per-section newest-first sort + arcade.software/share/videos classification), got ${version}`);
 });
 
 test('Cache version comment documents version history', () => {
