@@ -1,6 +1,6 @@
 # Interactive Experience Hub: Deployment Log
 
-**Last Updated**: 2026-12-23  
+**Last Updated**: 2026-12-24  
 **Purpose**: Track Apps Script deployments to DEV and Production environments
 
 ---
@@ -19,17 +19,19 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 
 ## Current Production Version
 
-**Status**: ⚠️ Unknown  
-**Reason**: No historical deployment log maintained  
+**Status**: ✅ Deployed — **version 165**  
+**Released**: 2026-12-24 (DEV-verified Hub rollup)  
+**Git**: PR #18 squash-merged to `main` as `9fdce0a`. `origin/main` runtime matches the accepted, DEV-verified release runtime (verified: `git diff` of `origin/main` against the DEV-verified branch is empty across all runtime files).  
 **Apps Script Project ID**: 1j9kP2ZqJpQoUdszg4-X1Nvc0BaMG23KB2uMKLvf3T35k4KfpoZac_xpQ
 
+**Production deployment ID**: AKfycbw-i5dNh9DOHOyGuo9-pbfrQCazwImd48wfxTDD8wecsg4tk5h6yXGy25OJFx1F5COgsw (stable `/exec` URL; updated in place to v165 — the deployment ID is unchanged from prior releases)  
 **Production URL**: https://script.google.com/a/macros/redhat.com/s/AKfycbw-i5dNh9DOHOyGuo9-pbfrQCazwImd48wfxTDD8wecsg4tk5h6yXGy25OJFx1F5COgsw/exec
 
-**To Determine Production Version**:
-1. Access Apps Script project in browser
-2. Check "Deploy" → "Manage deployments"
-3. Find active Production deployment version
-4. Compare files to Git commits to identify deployed code
+**Verified via `clasp deployments`**: two active deployments — `@HEAD` (`AKfycbxvHiD1…m21`, DEV `/dev`) and `@165` (Production, ID above).
+
+**Rollback reference**: current production is **v165**. To roll back, edit the Production deployment in Apps Script **Deployments → Manage deployments** and point it to the previous working version (confirm the prior version number there before rollback). Reverting code does **not** undo spreadsheet writes.
+
+**Cross-app links** (verified 2026-12-24): Hub → Intake production endpoints resolve correctly — `DiscoveryWebApp.js` (`intakeBaseUrl` production branch), `RM_Creator_Lifecycle_Notifications.js` (`STATUS_TRACKER_URL` / `SUBMIT_NEW_DEMO_URL` → Intake prod `AKfycby41BSo…dSTAg`; `INTERACT_HUB_URL` → Hub prod `AKfycbw-i5dN…F5COgsw`), and `email_gen.js` all point at production `/exec` endpoints.
 
 ---
 
@@ -40,8 +42,7 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 **Scope**: Frozen 3-label classification (Interactive Demo / Video Demo / YouTube) made consistent across Discovery, lifecycle email, and Slack; centralized `RM_ContentClassification.js`; Discover per-section newest-first sort + loading fix + cache bump; YouTube Slack/email status resolved from the persisted record; Slack/email channel failure isolation. Paired with the Intake repository's Status Tracker classification work.
 
 **Git Status**:
-- Merged: ❌ No
-- Branch: `main` (base commit 94cba2b) — **changes pushed to DEV from the local working tree; not yet committed or merged**
+- Merged: ✅ Yes — PR #18 squash-merged to `origin/main` as `9fdce0a` (base commit 94cba2b).
 
 **DEV Deployment**:
 - Status: ✅ Pushed to DEV HEAD (`clasp push`)
@@ -53,8 +54,8 @@ This log tracks **actual Apps Script deployments**, not just Git merges.
 - Manual DEV browser acceptance: ⏸️ Pending
 
 **Production Deployment**:
-- Status: ❌ Not deployed (no versioned deployment updated; production `/exec` unchanged)
-- Blocked on: code review + PR merge + human approval (per release constraints: no PR merges / no prod deploy this pass)
+- Status: ✅ Deployed — version 165 on production deployment AKfycbw-i5dN…F5COgsw (stable `/exec`, updated in place), 2026-12-24.
+- Rollback: revert the Production deployment to the previous version via Apps Script "Manage deployments" (confirm the prior version number there before rollback). Reverting code does not undo spreadsheet writes.
 
 ---
 
